@@ -1,54 +1,47 @@
 const express = require('express');
-const router = express.Router();
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../db');
 const { requireSuper } = require('../auth');
+const { HttpError, route, clean } = require('../lib/http');
 
-router.get('/', requireSuper, async (req, res) => {
-  try {
-    const result = await db.query('SELECT id, username, role, "createdAt", "createdBy" FROM admins ORDER BY "createdAt" DESC');
-    res.json(result.rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+const router = express.Router();
+router.use(requireSuper);
 
-router.post('/', requireSuper, async (req, res) => {
-  try {
-    const { username, password, role = 'teacher' } = req.body; // Փոխեցինք default-ը teacher-ի
-    if (!username?.trim() || !password || password.length < 4) {
-      return res.status(400).json({ error: 'Մուտքանուն և գաղտնաբառ (min 4 նիշ) պարտադիր են' });
-    }
-    const exists = await db.query('SELECT id FROM admins WHERE username = $1', [username.trim()]);
-    if (exists.rows.length > 0) return res.status(409).json({ error: 'Այս մուտքանունը զբաղված է' });
+router.get('/', route(async (req, res) => {
+  const result = await db.query('SELECT id, username, "fullName", role, status, "createdAt" FROM admins ORDER BY status DESC, "createdAt" DESC');
+  res.json(result.rows);
+}));
 
-    const id = 'admin-' + Date.now();
-    const hash = bcrypt.hashSync(password, 10);
-    await db.query(
-      'INSERT INTO admins (id, username, "passwordHash", role, "createdAt", "createdBy") VALUES ($1, $2, $3, $4, $5, $6)',
-      [id, username.trim(), hash, role, new Date().toISOString(), req.user.username]
-    );
-    res.json({ id, username: username.trim(), role });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.post('/', route(async (req, res) => {
+  const username = clean(req.body.username, 40);
+  const { password } = req.body;
+  const role = req.body.role === 'super' ? 'super' : 'teacher';
+  if (!username || typeof password !== 'string' || password.length < 8) throw new HttpError(400, 'Մուտքանուն և գաղտնաբառ (առնվազն 8 նիշ) պարտադիր են');
+  const exists = await db.query('SELECT 1 FROM admins WHERE lower(username) = lower($1)', [username]);
+  if (exists.rows.length) throw new HttpError(409, 'Այս մուտքանունը զբաղված է');
+  const id = 'admin-' + crypto.randomUUID();
+  await db.query('INSERT INTO admins (id, username, "passwordHash", role, "createdAt", "createdBy") VALUES ($1, $2, $3, $4, $5, $6)',
+    [id, username, bcrypt.hashSync(password, 10), role, new Date().toISOString(), req.user.username]);
+  res.json({ id, username, role });
+}));
 
-router.put('/:id/password', requireSuper, async (req, res) => {
-  try {
-    const { password } = req.body;
-    if (!password || password.length < 4) return res.status(400).json({ error: 'Գաղտնաբառը min 4 նիշ' });
-    const hash = bcrypt.hashSync(password, 10);
-    await db.query('UPDATE admins SET "passwordHash" = $1 WHERE id = $2', [hash, req.params.id]);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.put('/:id/approve', route(async (req, res) => {
+  await db.query(`UPDATE admins SET status = 'active' WHERE id = $1`, [req.params.id]);
+  res.json({ ok: true });
+}));
 
-router.delete('/:id', requireSuper, async (req, res) => {
-  try {
-    const targetRes = await db.query('SELECT * FROM admins WHERE id = $1', [req.params.id]);
-    if (targetRes.rows.length === 0) return res.status(404).json({ error: 'Ադմին չի գտնվել' });
-    const target = targetRes.rows[0];
-    if (target.id === req.user.adminId) return res.status(400).json({ error: 'Չեք կարող ջնջել ինքներդ ձեզ' });
-    await db.query('DELETE FROM admins WHERE id = $1', [req.params.id]);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.put('/:id/password', route(async (req, res) => {
+  const { password } = req.body;
+  if (typeof password !== 'string' || password.length < 8) throw new HttpError(400, 'Գաղտնաբառը՝ առնվազն 8 նիշ');
+  await db.query('UPDATE admins SET "passwordHash" = $1 WHERE id = $2', [bcrypt.hashSync(password, 10), req.params.id]);
+  res.json({ ok: true });
+}));
+
+router.delete('/:id', route(async (req, res) => {
+  if (req.params.id === req.user.adminId) throw new HttpError(400, 'Չեք կարող ջնջել ինքներդ ձեզ');
+  await db.query('DELETE FROM admins WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
 
 module.exports = router;

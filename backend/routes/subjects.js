@@ -1,123 +1,65 @@
 const express = require('express');
-const router = express.Router();
+const crypto = require('crypto');
 const db = require('../db');
-const { requireAuth } = require('../auth');
+const { requireTeacher } = require('../auth');
+const { HttpError, route, clean } = require('../lib/http');
+const { ownSubject, formatSubject, parseGroups } = require('../lib/subjects');
 
-// ✅ Հանրային — ուսանողի համար (ԱՌԱՆՑ TOKEN-Ի)
-router.get('/public', async (req, res) => {
-  try {
-    const result = await db.query('SELECT * FROM subjects');
-    const formatted = result.rows.map(r => {
-      let groups = [];
-      try {
-        const raw = r.allowedGroups !== undefined ? r.allowedGroups : r.allowedgroups;
-        if (raw) groups = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch (e) { groups = []; }
-      return {
-        ...r,
-        timerMinutes: r.timerMinutes ?? r.timerminutes ?? 15,
-        passMarkPercent: r.passMarkPercent ?? r.passmarkpercent ?? 60,
-        allowRetake: r.allowRetake ?? r.allowretake ?? 1,
-        startTime: r.startTime ?? r.starttime ?? null,
-        endTime: r.endTime ?? r.endtime ?? null,
-        questionsCount: r.questionsCount ?? r.questionscount ?? 0,
-        isActive: 1,
-        allowedGroups: Array.isArray(groups) ? groups : []
-      };
-    });
-    res.json(formatted);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+const router = express.Router();
+router.use(requireTeacher);
 
-// ✅ Ադմինի համար — ՊԱՀԱՆՋՈՒՄ Է TOKEN
-router.get('/', requireAuth, async (req, res) => {
-  try {
-    let query = 'SELECT * FROM subjects';
-    let params = [];
-    
-    if (req.user.role !== 'super') {
-      query += ' WHERE "teacherId" = $1';
-      params = [req.user.adminId];
-    }
-    
-    const result = await db.query(query, params);
-    const formatted = result.rows.map(r => {
-      let groups = [];
-      try {
-        const raw = r.allowedGroups !== undefined ? r.allowedGroups : r.allowedgroups;
-        if (raw) groups = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch (e) { groups = []; }
-      return {
-        ...r,
-        timerMinutes: r.timerMinutes ?? r.timerminutes ?? 15,
-        passMarkPercent: r.passMarkPercent ?? r.passmarkpercent ?? 60,
-        allowRetake: r.allowRetake ?? r.allowretake ?? 1,
-        startTime: r.startTime ?? r.starttime ?? null,
-        endTime: r.endTime ?? r.endtime ?? null,
-        questionsCount: r.questionsCount ?? r.questionscount ?? 0,
-        isActive: 1,
-        allowedGroups: Array.isArray(groups) ? groups : [],
-        teacherId: r.teacherid || r.teacherId
-      };
-    });
-    res.json(formatted);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+const intIn = (value, min, max, fallback) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+};
+const dateOrNull = (value) => (value && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : null);
 
-router.post('/', requireAuth, async (req, res) => {
-  const { name, timerMinutes = 15, passMarkPercent = 60 } = req.body;
-  if (!name?.trim()) return res.status(400).json({ error: 'Անունը պարտադիր է' });
-  try {
-    const id = 'sub-' + Date.now();
-    await db.query(
-      'INSERT INTO subjects (id, name, "timerMinutes", "passMarkPercent", "isActive", "allowedGroups", "teacherId") VALUES ($1, $2, $3, $4, 1, $5, $6)', 
-      [id, name.trim(), timerMinutes, passMarkPercent, '[]', req.user.adminId]
-    );
-    const result = await db.query('SELECT * FROM subjects WHERE id = $1', [id]);
-    res.json({ ...result.rows[0], isActive: 1, allowedGroups: [] });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.get('/', route(async (req, res) => {
+  const result = await db.query('SELECT * FROM subjects WHERE "teacherId" = $1', [req.user.adminId]);
+  res.json(result.rows.map(formatSubject));
+}));
 
-router.put('/:id', requireAuth, async (req, res) => {
-  try {
-    const existingRes = await db.query('SELECT * FROM subjects WHERE id = $1', [req.params.id]);
-    if (existingRes.rows.length === 0) return res.status(404).json({ error: 'Չի գտնվել' });
-    const existing = existingRes.rows[0];
-    const ownerId = existing.teacherid || existing.teacherId;
-    if (req.user.role !== 'super' && ownerId !== req.user.adminId) {
-      return res.status(403).json({ error: 'Դուք չեք կարող խմբագրել ուրիշի առարկան' });
-    }
-    const { name, timerMinutes, passMarkPercent, allowRetake, startTime, endTime, questionsCount, allowedGroups } = req.body;
-    let groupsStr = existing.allowedGroups || existing.allowedgroups;
-    if (allowedGroups !== undefined) {
-      groupsStr = Array.isArray(allowedGroups) ? JSON.stringify(allowedGroups) : JSON.stringify([]);
-    }
-    await db.query(`UPDATE subjects SET 
-      name = $1, "timerMinutes" = $2, "passMarkPercent" = $3, 
-      "allowRetake" = $4, "startTime" = $5, 
-      "endTime" = $6, "questionsCount" = $7, "isActive" = 1, "allowedGroups" = $8
-      WHERE id = $9`, [
-      name ?? existing.name, timerMinutes ?? existing.timerMinutes, passMarkPercent ?? existing.passMarkPercent,
-      allowRetake ?? existing.allowRetake, startTime !== undefined ? startTime : existing.startTime, 
-      endTime !== undefined ? endTime : existing.endTime, questionsCount !== undefined ? questionsCount : existing.questionsCount,
-      groupsStr, req.params.id
-    ]);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.post('/', route(async (req, res) => {
+  const name = clean(req.body.name);
+  if (!name) throw new HttpError(400, 'Անունը պարտադիր է');
+  const result = await db.query(
+    `INSERT INTO subjects (id, name, "timerMinutes", "passMarkPercent", "isActive", "allowedGroups", "teacherId", "shareCode")
+     VALUES ($1, $2, $3, $4, 1, '[]', $5, $6) RETURNING *`,
+    ['sub-' + crypto.randomUUID(), name, intIn(req.body.timerMinutes, 1, 600, 15), intIn(req.body.passMarkPercent, 0, 100, 60),
+      req.user.adminId, db.newShareCode()]);
+  res.json(formatSubject(result.rows[0]));
+}));
 
-router.delete('/:id', requireAuth, async (req, res) => {
-  try {
-    const existing = await db.query('SELECT * FROM subjects WHERE id = $1', [req.params.id]);
-    if (existing.rows.length === 0) return res.status(404).json({ error: 'Չի գտնվել' });
-    const ownerId = existing.rows[0].teacherid || existing.rows[0].teacherId;
-    if (req.user.role !== 'super' && ownerId !== req.user.adminId) {
-      return res.status(403).json({ error: 'Դուք չեք կարող ջնջել ուրիշի առարկան' });
-    }
-    await db.query('DELETE FROM questions WHERE "subjectId" = $1', [req.params.id]);
-    await db.query('DELETE FROM subjects WHERE id = $1', [req.params.id]);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.put('/:id', route(async (req, res) => {
+  const s = await ownSubject(req.params.id, req.user);
+  const b = req.body;
+  const pick = (key, value) => (b[key] === undefined ? s[key] : value);
+  const groups = b.allowedGroups === undefined ? parseGroups(s.allowedGroups) : parseGroups(b.allowedGroups);
+  const result = await db.query(
+    `UPDATE subjects SET name = $1, "timerMinutes" = $2, "passMarkPercent" = $3, "allowRetake" = $4,
+       "startTime" = $5, "endTime" = $6, "questionsCount" = $7, "isActive" = $8, "allowedGroups" = $9
+     WHERE id = $10 RETURNING *`,
+    [clean(b.name) || s.name, intIn(b.timerMinutes, 1, 600, s.timerMinutes), intIn(b.passMarkPercent, 0, 100, s.passMarkPercent),
+      pick('allowRetake', Number(b.allowRetake) ? 1 : 0), pick('startTime', dateOrNull(b.startTime)), pick('endTime', dateOrNull(b.endTime)),
+      intIn(b.questionsCount, 0, 1000, s.questionsCount), pick('isActive', Number(b.isActive) ? 1 : 0), JSON.stringify(groups), s.id]);
+  res.json(formatSubject(result.rows[0]));
+}));
+
+// Նոր հղում․ հինը դադարում է աշխատել
+router.post('/:id/new-link', route(async (req, res) => {
+  const s = await ownSubject(req.params.id, req.user);
+  const result = await db.query('UPDATE subjects SET "shareCode" = $1 WHERE id = $2 RETURNING *', [db.newShareCode(), s.id]);
+  res.json(formatSubject(result.rows[0]));
+}));
+
+router.delete('/:id', route(async (req, res) => {
+  const s = await ownSubject(req.params.id, req.user);
+  await db.transaction(async (c) => {
+    await c.query('DELETE FROM attempts WHERE "subjectId" = $1', [s.id]);
+    await c.query('DELETE FROM questions WHERE "subjectId" = $1', [s.id]);
+    await c.query('DELETE FROM subjects WHERE id = $1', [s.id]);
+  });
+  res.json({ ok: true });
+}));
 
 module.exports = router;

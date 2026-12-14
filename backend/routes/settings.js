@@ -1,33 +1,25 @@
 const express = require('express');
-const router = express.Router();
 const db = require('../db');
-const { requireAdmin } = require('../auth');
+const { requireSuper } = require('../auth');
+const { route } = require('../lib/http');
 
-router.get('/', async (req, res) => {
-  try {
-    const rows = await db.query('SELECT * FROM global_settings');
-    const obj = {};
-    rows.rows.forEach((r) => (obj[r.key] = r.value));
-    res.json(obj);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+const router = express.Router();
+const KEYS = ['violationLimit', 'fullscreenRequired', 'allowCopy', 'warningMinutes', 'blockTabSwitch', 'siteName', 'allowExports'];
 
-router.put('/', requireAdmin, async (req, res) => {
-  try {
-    const updates = req.body;
-    for (const [key, value] of Object.entries(updates)) {
-      const exists = await db.query('SELECT key FROM global_settings WHERE key = $1', [key]);
-      if (exists.rows.length > 0) {
-        await db.query('UPDATE global_settings SET value = $1 WHERE key = $2', [String(value), key]);
-      } else {
-        await db.query('INSERT INTO global_settings (key, value) VALUES ($1, $2)', [key, String(value)]);
-      }
-    }
-    const rows = await db.query('SELECT * FROM global_settings');
-    const obj = {};
-    rows.rows.forEach((r) => (obj[r.key] = r.value));
-    res.json(obj);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+async function readAll() {
+  const rows = await db.query('SELECT * FROM global_settings WHERE key = ANY($1)', [KEYS]);
+  return Object.fromEntries(rows.rows.map((r) => [r.key, r.value]));
+}
+
+router.get('/', route(async (req, res) => res.json(await readAll())));
+
+router.put('/', requireSuper, route(async (req, res) => {
+  for (const key of KEYS) {
+    if (req.body[key] === undefined) continue;
+    await db.query('INSERT INTO global_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2',
+      [key, String(req.body[key]).slice(0, 200)]);
+  }
+  res.json(await readAll());
+}));
 
 module.exports = router;

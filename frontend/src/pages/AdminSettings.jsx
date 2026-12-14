@@ -29,14 +29,36 @@ function Field({ label, desc, children }) {
 
 const inputClass = 'w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl p-3 text-sm focus:outline-none focus:border-brand-500';
 
-export default function AdminSettings() {
+function PasswordForm() {
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    try {
+      await api.changePassword(current, password);
+      setCurrent(''); setPassword('');
+      alert('✅ Գաղտնաբառը փոխվեց');
+    } catch (err) { alert('❌ ' + err.message); }
+  };
+  return (
+    <form onSubmit={submit} className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5 space-y-3">
+      <h3 className="text-base font-bold"><i className="fa-solid fa-key text-brand-500 mr-2"></i>Փոխել գաղտնաբառը</h3>
+      <input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Ընթացիկ գաղտնաբառ" className={inputClass} />
+      <input type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Նոր գաղտնաբառ (առնվազն 8 նիշ)" className={inputClass} />
+      <button className="w-full bg-brand-600 hover:bg-brand-700 text-white font-semibold py-3 rounded-xl text-sm">Պահպանել</button>
+    </form>
+  );
+}
+
+export default function AdminSettings({ user }) {
+  const isSuper = user?.role === 'super';
   const [settings, setSettings] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [selectedSubject, setSelectedSubject] = useState('');
   const [subjectForm, setSubjectForm] = useState(null);
   const [savingGlobal, setSavingGlobal] = useState(false);
   const [savingSubject, setSavingSubject] = useState(false);
-  const [activeTab, setActiveTab] = useState('general');
+  const [activeTab, setActiveTab] = useState(isSuper ? 'general' : 'subject');
 
   useEffect(() => {
     Promise.all([api.getSettings(), api.getSubjects()]).then(([st, subs]) => {
@@ -109,9 +131,9 @@ export default function AdminSettings() {
         {[
           { id: 'general', label: 'Ընդհանուր', icon: 'fa-cog' },
           { id: 'security', label: 'Անվտանգություն', icon: 'fa-shield-halved' },
-          { id: 'email', label: 'Email', icon: 'fa-envelope' },
+          { id: 'account', label: 'Հաշիվ', icon: 'fa-user' },
           { id: 'subject', label: 'Առարկաներ', icon: 'fa-book' },
-        ].map((t) => (
+        ].filter((t) => isSuper || ['subject', 'account'].includes(t.id)).map((t) => (
           <button key={t.id} onClick={() => setActiveTab(t.id)}
             className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${activeTab === t.id ? 'bg-brand-600 text-white' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-dark-bg'}`}>
             <i className={`fa-solid ${t.icon} mr-1.5`}></i>{t.label}
@@ -161,27 +183,7 @@ export default function AdminSettings() {
         </div>
       )}
 
-      {/* ✅ EMAIL-Ի ԿԱՐԳԱՎՈՐՈՒՄՆԵՐԸ ԹՈՂՆՎԱԾ ԵՆ ԻՐԵՆՑ ՏԵՂՈՒՄ */}
-      {activeTab === 'email' && (
-        <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5">
-          <h3 className="text-base font-bold mb-2"><i className="fa-solid fa-envelope text-brand-500 mr-2"></i>Email Կարգավորումներ</h3>
-          <Toggle label="Միացնել Email ծանուցումները" desc="Ուսանողը/ուսուցիչը կստանան արդյունքները email-ով" value={settings.emailNotifications} onChange={(v) => updateSetting('emailNotifications', v)} />
-          <Field label="Ում ուղարկել">
-            <select value={settings.emailRecipients || 'student'} onChange={(e) => updateSetting('emailRecipients', e.target.value)} className={inputClass}>
-              <option value="student">Միայն ուսանողին</option>
-              <option value="teacher">Միայն ուսուցչին</option>
-              <option value="both">Երկուսին</option>
-              <option value="none">Ոչ մեկին</option>
-            </select>
-          </Field>
-          <Field label="Ուսուցչի Email">
-            <input type="email" value={settings.teacherEmail || ''} onChange={(e) => updateSetting('teacherEmail', e.target.value)} placeholder="teacher@school.com" className={inputClass} />
-          </Field>
-          <button onClick={saveGlobal} disabled={savingGlobal} className="mt-4 w-full bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-semibold py-3 rounded-xl text-sm flex items-center justify-center gap-2">
-            {savingGlobal ? <><i className="fa-solid fa-spinner fa-spin"></i> Պահպանվում...</> : <><i className="fa-solid fa-floppy-disk"></i> Պահպանել</>}
-          </button>
-        </div>
-      )}
+      {activeTab === 'account' && <PasswordForm />}
 
       {activeTab === 'subject' && (
         <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5 space-y-4">

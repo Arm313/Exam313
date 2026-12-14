@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { api } from "../api";
 import * as XLSX from "xlsx";
+import SharePanel from "../components/SharePanel";
 
 const emptyForm = {
   type: "multiple_choice",
@@ -395,7 +396,7 @@ export default function AdminDashboard({ user }) {
           return [...others, ...qs];
         });
       } catch (err) {
-        alert("❌ Սխալ ֆայլի ձևաչափ: " + err.message);
+        alert("❌ " + err.message);
       }
     };
     reader.readAsBinaryString(file);
@@ -769,6 +770,9 @@ export default function AdminDashboard({ user }) {
                     ))
                   )}
                 </div>
+                <p className="text-[11px] text-gray-500 mt-2">
+                  Եթե ոչ մի խումբ նշված չէ, հղումն ունեցող բոլորը կարող են հանձնել։
+                </p>
                 <button
                   onClick={saveGroupsOnly}
                   disabled={savingGroups}
@@ -793,6 +797,14 @@ export default function AdminDashboard({ user }) {
           )}
         </div>
       </div>
+
+      {selectedId && subjects.some((x) => x.id === selectedId) && (
+        <SharePanel
+          subject={subjects.find((x) => x.id === selectedId)}
+          questionCount={getSubjectCounts(selectedId).active}
+          onChange={(updated) => setSubjects((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))}
+        />
+      )}
 
       {selectedId && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

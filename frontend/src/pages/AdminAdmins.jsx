@@ -6,7 +6,7 @@ export default function AdminAdmins({ user }) {
   const [loading, setLoading] = useState(true);
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newRole, setNewRole] = useState('admin');
+  const [newRole, setNewRole] = useState('teacher');
   const [error, setError] = useState('');
   const [changePwdId, setChangePwdId] = useState(null);
   const [changePwdValue, setChangePwdValue] = useState('');
@@ -38,7 +38,7 @@ export default function AdminAdmins({ user }) {
     setError('');
     try {
       await api.addAdmin({ username: newUsername, password: newPassword, role: newRole });
-      setNewUsername(''); setNewPassword(''); setNewRole('admin');
+      setNewUsername(''); setNewPassword(''); setNewRole('teacher');
       load();
     } catch (err) { setError(err.message); }
   };
@@ -49,8 +49,13 @@ export default function AdminAdmins({ user }) {
     catch (err) { alert(err.message); }
   };
 
+  const approve = async (id) => {
+    try { await api.approveAdmin(id); load(); }
+    catch (err) { alert(err.message); }
+  };
+
   const savePassword = async (id) => {
-    if (changePwdValue.length < 4) return alert('Գաղտնաբառը min 4 նիշ');
+    if (changePwdValue.length < 8) return alert('Գաղտնաբառը առնվազն 8 նիշ');
     try {
       await api.updateAdminPassword(id, changePwdValue);
       setChangePwdId(null); setChangePwdValue('');
@@ -61,7 +66,7 @@ export default function AdminAdmins({ user }) {
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
       <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5 space-y-4">
-        <h3 className="text-base font-bold"><i className="fa-solid fa-user-plus text-purple-500 mr-2"></i>Նոր Ադմին</h3>
+        <h3 className="text-base font-bold"><i className="fa-solid fa-user-plus text-purple-500 mr-2"></i>Նոր դասախոս</h3>
         <form onSubmit={add} className="grid md:grid-cols-4 gap-3">
           <input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} placeholder="Մուտքանուն" required
             className="bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-4 py-2.5 text-sm" />
@@ -69,7 +74,7 @@ export default function AdminAdmins({ user }) {
             className="bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-4 py-2.5 text-sm" />
           <select value={newRole} onChange={(e) => setNewRole(e.target.value)}
             className="bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-4 py-2.5 text-sm">
-            <option value="admin">Ադմին</option>
+            <option value="teacher">Դասախոս</option>
             <option value="super">Գլխավոր</option>
           </select>
           <button type="submit" className="bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl">
@@ -80,7 +85,7 @@ export default function AdminAdmins({ user }) {
       </div>
 
       <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5">
-        <h3 className="text-base font-bold mb-4"><i className="fa-solid fa-users text-brand-500 mr-2"></i>Ադմիններ ({admins.length})</h3>
+        <h3 className="text-base font-bold mb-4"><i className="fa-solid fa-users text-brand-500 mr-2"></i>Հաշիվներ ({admins.length})</h3>
         {loading ? <div className="text-center py-6"><i className="fa-solid fa-spinner fa-spin text-2xl text-brand-500"></i></div> : (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -95,10 +100,14 @@ export default function AdminAdmins({ user }) {
               <tbody className="divide-y divide-gray-200 dark:divide-dark-border text-sm">
                 {admins.map((a) => (
                   <tr key={a.id}>
-                    <td className="py-3 px-3 font-bold">{a.username}</td>
+                    <td className="py-3 px-3 font-bold">
+                      {a.username}
+                      {a.fullName && <div className="text-xs font-normal text-gray-500">{a.fullName}</div>}
+                      {a.status === 'pending' && <span className="text-[10px] font-bold text-amber-500">Սպասում է հաստատման</span>}
+                    </td>
                     <td className="py-3 px-3">
                       <span className={`px-2 py-1 rounded-full text-xs font-bold ${a.role === 'super' ? 'bg-purple-500/20 text-purple-500' : 'bg-blue-500/20 text-blue-500'}`}>
-                        {a.role === 'super' ? '👑 Գլխավոր' : 'Ադմին'}
+                        {a.role === 'super' ? '👑 Գլխավոր' : 'Դասախոս'}
                       </span>
                     </td>
                     <td className="py-3 px-3 text-xs text-gray-500">{new Date(a.createdAt).toLocaleDateString('hy-AM')}</td>
@@ -112,6 +121,9 @@ export default function AdminAdmins({ user }) {
                         </div>
                       ) : (
                         <>
+                          {a.status === 'pending' && (
+                            <button onClick={() => approve(a.id)} className="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Հաստատել</button>
+                          )}
                           <button onClick={() => { setChangePwdId(a.id); setChangePwdValue(''); }} className="text-amber-500 p-2"><i className="fa-solid fa-key"></i></button>
                           <button onClick={() => del(a.id, a.username)} className="text-red-500 p-2"><i className="fa-solid fa-trash-can"></i></button>
                         </>

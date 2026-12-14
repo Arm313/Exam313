@@ -1,10 +1,10 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 
-export default function Header({ user, onLogout, theme, onToggleTheme, siteName }) {
+export default function Header({ user, onLogout, theme, onToggleTheme, siteName, inExam }) {
   const navigate = useNavigate();
   const location = useLocation();
   
-  const isAdmin = user?.role === 'admin' || user?.role === 'super';
+  const isAdmin = Boolean(user);
   const isSuper = user?.role === 'super';
 
   const logout = () => {
@@ -18,7 +18,7 @@ export default function Header({ user, onLogout, theme, onToggleTheme, siteName 
   return (
     <header className="bg-white dark:bg-dark-card border-b border-gray-200 dark:border-dark-border sticky top-0 z-40 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
-        <Link to={isAdmin ? "/admin/dashboard" : user ? "/student/exam" : "/"} className="flex items-center gap-3 shrink-0">
+        <Link to={isAdmin ? "/admin/dashboard" : "/"} onClick={(e) => inExam && e.preventDefault()} className="flex items-center gap-3 shrink-0">
           <div className="bg-brand-600 text-white p-2.5 rounded-xl">
             <i className="fa-solid fa-graduation-cap text-xl"></i>
           </div>
@@ -28,9 +28,7 @@ export default function Header({ user, onLogout, theme, onToggleTheme, siteName 
             </h1>
             <p className="text-[11px] text-gray-500 dark:text-gray-400">
               {isAdmin
-                ? isSuper ? '👑 Գլխավոր ադմին' : '🛡️ Ադմին'
-                : user
-                ? `${user.name} (${user.group})`
+                ? `${user.name || user.username}${isSuper ? ' · 👑 Գլխավոր ադմին' : ''}`
                 : 'Օնլայն Քննությունների Համակարգ'}
             </p>
           </div>
@@ -60,7 +58,7 @@ export default function Header({ user, onLogout, theme, onToggleTheme, siteName 
               {isSuper && (
                 <Link to="/admin/admins" className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isActive('/admin/admins') ? 'bg-purple-500/10 text-purple-500' : 'text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-500/10'}`}>
                   <i className="fa-solid fa-user-shield sm:mr-1"></i>
-                  <span className="hidden sm:inline">Ադմիններ</span>
+                  <span className="hidden sm:inline">Դասախոսներ</span>
                 </Link>
               )}
             </>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { auth } from '../auth';
@@ -12,13 +12,6 @@ export default function AdminLogin({ onLogin }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-
-    useEffect(() => {
-    const user = auth.getUser();
-    if (user && (user.role === 'admin' || user.role === 'super')) {
-      navigate('/admin/dashboard', { replace: true });
-    }
-  }, [navigate]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -43,8 +36,8 @@ export default function AdminLogin({ onLogin }) {
           <Link to="/" className="inline-block w-16 h-16 bg-purple-500/10 text-purple-500 border border-purple-500/20 rounded-2xl flex items-center justify-center mx-auto text-2xl">
             <i className="fa-solid fa-user-shield"></i>
           </Link>
-          <h1 className="text-2xl font-bold">Ադմինի Մուտք</h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400">Մուտք գործեք կառավարման վահանակ</p>
+          <h1 className="text-2xl font-bold">Դասախոսի մուտք</h1>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Մուտք գործեք ձեր անձնական հաշիվ</p>
         </div>
 
         <form onSubmit={submit} className="space-y-4">
@@ -57,7 +50,7 @@ export default function AdminLogin({ onLogin }) {
               onChange={(e) => setUsername(e.target.value)}
               required
               autoFocus
-              placeholder="admin"
+              placeholder="Մուտքանուն"
               className="w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl p-3.5 text-sm focus:outline-none focus:border-purple-500"
             />
           </div>
@@ -98,8 +91,8 @@ export default function AdminLogin({ onLogin }) {
         </form>
 
         <div className="text-center">
-          <Link to="/student/login" className="text-xs text-gray-500 dark:text-gray-400 hover:text-brand-500">
-            Ուսանող եք? → Ուսանողի մուտք
+          <Link to="/admin/register" className="text-xs text-gray-500 dark:text-gray-400 hover:text-brand-500">
+            Դեռ հաշիվ չունե՞ք → Գրանցվել
           </Link>
         </div>
       </div>

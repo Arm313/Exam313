@@ -1,114 +1,92 @@
 const express = require('express');
-const router = express.Router();
+const crypto = require('crypto');
 const db = require('../db');
-const { requireAuth, requireAdmin } = require('../auth');
+const { requireTeacher } = require('../auth');
+const { HttpError, route } = require('../lib/http');
+const { ownSubject } = require('../lib/subjects');
 
-// ✅ ՀԱՆՐԱՅԻՆ — ուսանողի համար (ԱՌԱՆՑ TOKEN-Ի)
-router.get('/public', async (req, res) => {
-  try {
-    const { subjectId } = req.query;
-    let query = 'SELECT * FROM questions';
-    let params = [];
-    let conditions = [];
+const router = express.Router();
+router.use(requireTeacher);
 
-    if (subjectId) {
-      conditions.push(`"subjectId" = $${params.length + 1}`);
-      params.push(subjectId);
-    }
+const format = (q) => ({ ...q, options: q.options ? JSON.parse(q.options) : [] });
 
-    // Ակտիվ հարցերը միայն (առանց արխիվացվածների)
-    conditions.push(`"isArchived" = 0`);
+function validate(q) {
+  const type = q.type === 'text' ? 'text' : 'multiple_choice';
+  const text = typeof q.text === 'string' ? q.text.trim() : '';
+  const points = Number(q.points ?? 1);
+  if (!text) throw new HttpError(400, 'Հարցի տեքստը պարտադիր է');
+  if (!Number.isInteger(points) || points < 1 || points > 1000) throw new HttpError(400, 'Միավորը պետք է լինի դրական ամբողջ թիվ');
+  if (type === 'text') return { type, text, points, options: null, correct: null };
+  const options = Array.isArray(q.options) ? q.options.map((o) => String(o ?? '').trim()) : [];
+  if (options.length < 2 || options.length > 6 || options.some((o) => !o)) throw new HttpError(400, 'Լրացրեք բոլոր տարբերակները');
+  const correct = Number(q.correct);
+  if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) throw new HttpError(400, 'Նշեք ճիշտ պատասխանը');
+  return { type, text, points, options: JSON.stringify(options), correct };
+}
 
-    if (conditions.length > 0) {
-      query += ' WHERE ' + conditions.join(' AND ');
-    }
+async function ownQuestion(id, user) {
+  const res = await db.query(
+    `SELECT q.* FROM questions q JOIN subjects s ON s.id = q."subjectId" WHERE q.id = $1 AND s."teacherId" = $2`, [id, user.adminId]);
+  if (!res.rows[0]) throw new HttpError(404, 'Հարցը չի գտնվել');
+  return res.rows[0];
+}
 
-    const rows = await db.query(query, params);
-    const qs = rows.rows.map(r => ({ ...r, options: r.options ? JSON.parse(r.options) : [] }));
-    
-    // ✅ Թաքցնում ենք ճիշտ պատասխանները ուսանողից
-    res.json(qs.map(({ correct, ...rest }) => rest));
-  } catch (e) { 
-    res.status(500).json({ error: e.message }); 
-  }
-});
+const insert = (client, subjectId, v) => client.query(
+  'INSERT INTO questions (id, "subjectId", type, text, options, correct, points) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+  ['q-' + crypto.randomUUID(), subjectId, v.type, v.text, v.options, v.correct, v.points]);
 
-// ✅ ԱԴՄԻՆԻ — պահանջում է token
-router.get('/', requireAuth, async (req, res) => {
-  try {
-    const { subjectId } = req.query;
-    let query = 'SELECT * FROM questions';
-    let params = [];
-    let conditions = [];
+router.get('/', route(async (req, res) => {
+  const { subjectId } = req.query;
+  const params = [req.user.adminId];
+  if (subjectId) params.push(subjectId);
+  const rows = await db.query(
+    `SELECT q.* FROM questions q JOIN subjects s ON s.id = q."subjectId"
+     WHERE s."teacherId" = $1 ${subjectId ? 'AND q."subjectId" = $2' : ''} ORDER BY q.id`, params);
+  res.json(rows.rows.map(format));
+}));
 
-    if (subjectId) {
-      conditions.push(`"subjectId" = $${params.length + 1}`);
-      params.push(subjectId);
-    }
+router.post('/', route(async (req, res) => {
+  await ownSubject(req.body.subjectId, req.user);
+  const result = await insert(db, req.body.subjectId, validate(req.body));
+  res.json(format(result.rows[0]));
+}));
 
-    if (conditions.length > 0) {
-      query += ' WHERE ' + conditions.join(' AND ');
-    }
+// Excel-ից ներմուծում․ կամ բոլորն են ավելանում, կամ ոչ մեկը
+router.post('/bulk', route(async (req, res) => {
+  const { subjectId, questions } = req.body;
+  if (!Array.isArray(questions) || !questions.length || questions.length > 1000) throw new HttpError(400, 'Սխալ ֆորմատ');
+  await ownSubject(subjectId, req.user);
+  const valid = questions.map((q, i) => {
+    try { return validate(q); } catch (e) { throw new HttpError(400, `Տող ${i + 2}․ ${e.message}`); }
+  });
+  await db.transaction(async (c) => { for (const v of valid) await insert(c, subjectId, v); });
+  res.json({ added: valid.length });
+}));
 
-    const rows = await db.query(query, params);
-    res.json(rows.rows.map(r => ({ ...r, options: r.options ? JSON.parse(r.options) : [] })));
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.put('/:id/archive', route(async (req, res) => {
+  await ownQuestion(req.params.id, req.user);
+  await db.query('UPDATE questions SET "isArchived" = 1 WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
 
-router.post('/', requireAdmin, async (req, res) => {
-  try {
-    const { subjectId, type = 'multiple_choice', text, options, correct, points = 1 } = req.body;
-    if (!subjectId || !text?.trim()) return res.status(400).json({ error: 'Անվավեր տվյալներ' });
-    const id = 'q-' + Date.now() + Math.floor(Math.random()*100);
-    const optionsJson = type === 'text' ? null : JSON.stringify(options);
-    const correctVal = type === 'text' ? null : correct;
-    
-    await db.query('INSERT INTO questions (id, "subjectId", type, text, options, correct, points) VALUES ($1, $2, $3, $4, $5, $6, $7)', 
-      [id, subjectId, type, text.trim(), optionsJson, correctVal, +points]);
-    
-    const result = await db.query('SELECT * FROM questions WHERE id = $1', [id]);
-    res.json({ ...result.rows[0], options: optionsJson ? JSON.parse(optionsJson) : [] });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.put('/:id/restore', route(async (req, res) => {
+  await ownQuestion(req.params.id, req.user);
+  await db.query('UPDATE questions SET "isArchived" = 0 WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
 
-router.put('/:id/archive', requireAdmin, async (req, res) => {
-  try {
-    await db.query('UPDATE questions SET "isArchived" = 1 WHERE id = $1', [req.params.id]);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.put('/:id', route(async (req, res) => {
+  const existing = format(await ownQuestion(req.params.id, req.user));
+  const v = validate({ ...existing, ...req.body });
+  const result = await db.query('UPDATE questions SET type=$1, text=$2, options=$3, correct=$4, points=$5 WHERE id=$6 RETURNING *',
+    [v.type, v.text, v.options, v.correct, v.points, req.params.id]);
+  res.json(format(result.rows[0]));
+}));
 
-router.put('/:id/restore', requireAdmin, async (req, res) => {
-  try {
-    await db.query('UPDATE questions SET "isArchived" = 0 WHERE id = $1', [req.params.id]);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-router.put('/:id', requireAdmin, async (req, res) => {
-  try {
-    const existingRes = await db.query('SELECT * FROM questions WHERE id = $1', [req.params.id]);
-    if (existingRes.rows.length === 0) return res.status(404).json({ error: 'Չի գտնվել' });
-    const existing = existingRes.rows[0];
-
-    const { type, text, options, correct, points } = req.body;
-    const newType = type ?? existing.type;
-    const optionsJson = newType === 'text' ? null : (options !== undefined ? JSON.stringify(options) : existing.options);
-    const correctVal = newType === 'text' ? null : (correct !== undefined ? correct : existing.correct);
-
-    await db.query('UPDATE questions SET type = $1, text = $2, options = $3, correct = $4, points = $5 WHERE id = $6', 
-      [newType, text?.trim() ?? existing.text, optionsJson, correctVal, points ?? existing.points, req.params.id]);
-    
-    const result = await db.query('SELECT * FROM questions WHERE id = $1', [req.params.id]);
-    res.json({ ...result.rows[0], options: result.rows[0].options ? JSON.parse(result.rows[0].options) : [] });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-router.delete('/:id', requireAdmin, async (req, res) => {
-  try {
-    await db.query('DELETE FROM questions WHERE id = $1', [req.params.id]);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
+router.delete('/:id', route(async (req, res) => {
+  await ownQuestion(req.params.id, req.user);
+  await db.query('DELETE FROM questions WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
 
 module.exports = router;
