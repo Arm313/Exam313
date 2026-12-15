@@ -15,7 +15,7 @@ if (process.env.SMTP_HOST) {
 }
 
 async function sendExamResultEmail({ to, studentName, subjectName, score, percentage, passed }) {
-  const subject = `EduExam Pro — ${subjectName} արդյունք`;
+  const subject = `SmartExam — ${subjectName} արդյունք`;
   const text = `
 Բարև ${studentName},
 
@@ -25,7 +25,7 @@ async function sendExamResultEmail({ to, studentName, subjectName, score, percen
 Տոկոս: ${percentage}%
 Կարգավիճակ: ${passed ? 'ԱՆՑԱԾ ✅' : 'ՉԱՆՑԱԾ ❌'}
 
-EduExam Pro
+SmartExam
   `;
 
   if (!transporter) {
@@ -38,7 +38,7 @@ EduExam Pro
 
   try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || 'noreply@eduexam.local',
+      from: process.env.SMTP_FROM || 'noreply@smartexam.local',
       to,
       subject,
       text,

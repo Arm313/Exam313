@@ -104,7 +104,7 @@ export default function StudentView({ user }) {
       studentName: s.studentName, studentGroup: s.studentGroup,
       subjectName: s.subjectName, score: `${gained}/${total}`,
       percentage, passed, violations, submissionReason: reason,
-      date: new Date().toLocaleString('hy-AM')
+      date: new Date().toISOString()
     };
     try { await api.addResult(record); } catch (e) { console.error(e); }
     setSummary({ ...record, passMarkPercent: s.passMarkPercent });

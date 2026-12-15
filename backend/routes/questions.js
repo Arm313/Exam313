@@ -51,6 +51,34 @@ router.post('/', route(async (req, res) => {
   res.json(format(result.rows[0]));
 }));
 
+router.post('/copy', route(async (req, res) => {
+  const target = await ownSubject(req.body.subjectId, req.user);
+  const questionIds = Array.isArray(req.body.questionIds) ? [...new Set(req.body.questionIds)] : [];
+  if (!questionIds.length || questionIds.length > 100 || questionIds.some((id) => typeof id !== 'string')) {
+    throw new HttpError(400, 'Ընտրեք 1-ից 100 հարց');
+  }
+  const sourceRows = await db.query(
+    `SELECT q.* FROM questions q
+     JOIN subjects s ON s.id = q."subjectId"
+     WHERE q.id = ANY($1) AND s."teacherId" = $2 AND s."courseId" = $3
+       AND s.id <> $4 AND COALESCE(q."isArchived", 0) = 0
+     ORDER BY array_position($1::text[], q.id)`,
+    [questionIds, req.user.adminId, target.courseId, target.id]
+  );
+  if (sourceRows.rows.length !== questionIds.length) {
+    throw new HttpError(400, 'Կարելի է պատճենել միայն նույն առարկայի այլ թեստերի ակտիվ հարցերը');
+  }
+  await db.transaction(async (client) => {
+    for (const question of sourceRows.rows) {
+      await insert(client, target.id, validate({
+        ...question,
+        options: question.options ? JSON.parse(question.options) : [],
+      }));
+    }
+  });
+  res.json({ added: sourceRows.rows.length });
+}));
+
 // Excel-ից ներմուծում․ կամ բոլորն են ավելանում, կամ ոչ մեկը
 router.post('/bulk', route(async (req, res) => {
   const { subjectId, questions } = req.body;

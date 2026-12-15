@@ -13,6 +13,55 @@ router.get('/', route(async (req, res) => {
   res.json(result.rows);
 }));
 
+router.get('/overview', route(async (req, res) => {
+  const [teacherRows, subjectRows, studentCountRows] = await Promise.all([
+    db.query(`SELECT id, username, "fullName", status FROM admins WHERE role = 'teacher' ORDER BY "fullName", username`),
+    db.query(
+      `SELECT s.id, s."teacherId", s.name, s."isActive",
+         COUNT(q.id) FILTER (WHERE COALESCE(q."isArchived", 0) = 0)::int AS "questionCount",
+         COUNT(q.id) FILTER (WHERE COALESCE(q."isArchived", 0) = 1)::int AS "archivedQuestionCount"
+       FROM subjects s
+       JOIN admins a ON a.id = s."teacherId" AND a.role = 'teacher'
+       LEFT JOIN questions q ON q."subjectId" = s.id
+       GROUP BY s.id
+       ORDER BY s.name`),
+    db.query(
+      `SELECT COUNT(DISTINCT CASE
+         WHEN NULLIF(BTRIM(COALESCE(r."studentEmail", '')), '') IS NOT NULL
+           THEN 'email:' || LOWER(BTRIM(r."studentEmail"))
+         ELSE 'name:' || LOWER(BTRIM(r."studentName")) || '|' || LOWER(BTRIM(r."studentGroup"))
+       END)::int AS "studentCount"
+       FROM results r
+       JOIN admins a ON a.id = r."teacherId" AND a.role = 'teacher'`),
+  ]);
+
+  const teachers = new Map(teacherRows.rows.map((teacher) => [teacher.id, { ...teacher, tests: [] }]));
+  for (const subject of subjectRows.rows) {
+    const teacher = teachers.get(subject.teacherId);
+    if (teacher) teacher.tests.push(subject);
+  }
+
+  res.json({ teachers: Array.from(teachers.values()), studentCount: studentCountRows.rows[0].studentCount });
+}));
+
+router.get('/students', route(async (req, res) => {
+  const rows = await db.query(
+    `SELECT r.id, r."subjectId", r."studentName", r."studentGroup", r."studentEmail", r.score,
+       r.percentage, r.passed, r.date, r."needsGrading", r."isArchived",
+       COALESCE(s.name, r."subjectName") AS "subjectName",
+       COALESCE(a."fullName", a.username) AS "teacherName"
+     FROM results r
+     JOIN admins a ON a.id = r."teacherId" AND a.role = 'teacher'
+     LEFT JOIN subjects s ON s.id = r."subjectId"
+     ORDER BY r.date DESC`);
+  res.json(rows.rows.map((result) => ({
+    ...result,
+    passed: result.passed === 1,
+    needsGrading: result.needsGrading === 1,
+    isArchived: result.isArchived === 1,
+  })));
+}));
+
 router.post('/', route(async (req, res) => {
   const username = clean(req.body.username, 40);
   const { password } = req.body;

@@ -1,26 +1,33 @@
-# React + Vite
+# Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+SmartExam-ի frontend-ը React 18 հավելված է, որը կառուցվում և գործարկվում է Vite-ով։
 
-Currently, two official plugins are available:
+## Կարգավորում
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Նախագծի արմատից պատճենեք միջավայրի օրինակելի ֆայլը՝
 
-## React Compiler
+```powershell
+Copy-Item frontend\.env.example frontend\.env
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Սահմանեք `VITE_API_URL`-ը։ Տեղային backend-ի լռելյայն հասցեն է՝
 
-## Expanding the Oxlint configuration
+```dotenv
+VITE_API_URL=http://localhost:4000/api
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Գործարկում և build
 
-
-# EduExam Pro — Full Stack
-
-## 📦 Install
-
-### Backend
-```bash
-cd backend
+```powershell
+Set-Location frontend
 npm install
+npm run dev
+```
+
+Արտադրական build ստեղծելու համար՝
+
+```powershell
+npm run build
+```
+
+Build-ը ստեղծվում է `frontend/dist` թղթապանակում։ Տեղային ստուգման համար build-ը կարելի է մատուցել `npm run preview` հրամանով։

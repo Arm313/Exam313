@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { formatDate } from '../utils/date';
 
 export default function AdminAdmins({ user }) {
   const [admins, setAdmins] = useState([]);
@@ -10,8 +11,34 @@ export default function AdminAdmins({ user }) {
   const [error, setError] = useState('');
   const [changePwdId, setChangePwdId] = useState(null);
   const [changePwdValue, setChangePwdValue] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('createdAt');
+  const [sortDirection, setSortDirection] = useState('desc');
 
   const isSuper = user?.role === 'super';
+  const visibleAdmins = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase();
+    return admins
+      .filter((admin) => {
+        const roleLabel = admin.role === 'super' ? 'գլխավոր' : 'դասախոս';
+        const searchableText = `${admin.fullName || ''} ${admin.username || ''} ${roleLabel}`.toLocaleLowerCase();
+        return (roleFilter === 'all' || admin.role === roleFilter) && (!query || searchableText.includes(query));
+      })
+      .sort((a, b) => {
+        let comparison = 0;
+        if (sortBy === 'name') {
+          comparison = (a.fullName || a.username).localeCompare(b.fullName || b.username, 'hy');
+        } else if (sortBy === 'role') {
+          const roleA = a.role === 'super' ? 'Գլխավոր' : 'Դասախոս';
+          const roleB = b.role === 'super' ? 'Գլխավոր' : 'Դասախոս';
+          comparison = roleA.localeCompare(roleB, 'hy');
+        } else {
+          comparison = (Date.parse(a.createdAt || '') || 0) - (Date.parse(b.createdAt || '') || 0);
+        }
+        return sortDirection === 'asc' ? comparison : -comparison;
+      });
+  }, [admins, roleFilter, searchTerm, sortBy, sortDirection]);
 
   const load = async () => {
     setLoading(true);
@@ -54,6 +81,12 @@ export default function AdminAdmins({ user }) {
     catch (err) { alert(err.message); }
   };
 
+  const reject = async (id, name) => {
+    if (!confirm(`Մերժե՞լ "${name}"-ի գրանցման հայտը:`)) return;
+    try { await api.deleteAdmin(id); load(); }
+    catch (err) { alert(err.message); }
+  };
+
   const savePassword = async (id) => {
     if (changePwdValue.length < 8) return alert('Գաղտնաբառը առնվազն 8 նիշ');
     try {
@@ -85,8 +118,42 @@ export default function AdminAdmins({ user }) {
       </div>
 
       <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5">
-        <h3 className="text-base font-bold mb-4"><i className="fa-solid fa-users text-brand-500 mr-2"></i>Հաշիվներ ({admins.length})</h3>
+        <h3 className="text-base font-bold mb-4"><i className="fa-solid fa-users text-brand-500 mr-2"></i>Հաշիվներ ({visibleAdmins.length}{visibleAdmins.length !== admins.length ? `/${admins.length}` : ''})</h3>
         {loading ? <div className="text-center py-6"><i className="fa-solid fa-spinner fa-spin text-2xl text-brand-500"></i></div> : (
+          <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+            <label className="text-xs font-semibold text-gray-500">
+              Որոնել անունով
+              <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Անուն կամ մուտքանուն"
+                className="mt-1 w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-3 py-2.5 text-sm font-normal text-gray-900 dark:text-white" />
+            </label>
+            <label className="text-xs font-semibold text-gray-500">
+              Դեր
+              <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}
+                className="mt-1 w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-3 py-2.5 text-sm font-normal text-gray-900 dark:text-white">
+                <option value="all">Բոլոր դերերը</option>
+                <option value="teacher">Դասախոս</option>
+                <option value="super">Գլխավոր ադմին</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-gray-500">
+              Կարգավորել ըստ
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}
+                className="mt-1 w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-3 py-2.5 text-sm font-normal text-gray-900 dark:text-white">
+                <option value="name">Անվան</option>
+                <option value="role">Դերի</option>
+                <option value="createdAt">Ամսաթվի</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-gray-500">
+              Ուղղություն
+              <select value={sortDirection} onChange={(e) => setSortDirection(e.target.value)}
+                className="mt-1 w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-3 py-2.5 text-sm font-normal text-gray-900 dark:text-white">
+                <option value="asc">Աճման կարգով</option>
+                <option value="desc">Նվազման կարգով</option>
+              </select>
+            </label>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
@@ -98,11 +165,13 @@ export default function AdminAdmins({ user }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-dark-border text-sm">
-                {admins.map((a) => (
+                {visibleAdmins.length === 0 ? (
+                  <tr><td colSpan="4" className="py-8 text-center text-sm text-gray-500">Համապատասխան հաշիվ չի գտնվել</td></tr>
+                ) : visibleAdmins.map((a) => (
                   <tr key={a.id}>
                     <td className="py-3 px-3 font-bold">
-                      {a.username}
-                      {a.fullName && <div className="text-xs font-normal text-gray-500">{a.fullName}</div>}
+                      {a.fullName || a.username}
+                      {a.fullName && a.username !== a.fullName && <div className="text-xs font-normal text-gray-500">@{a.username}</div>}
                       {a.status === 'pending' && <span className="text-[10px] font-bold text-amber-500">Սպասում է հաստատման</span>}
                     </td>
                     <td className="py-3 px-3">
@@ -110,7 +179,7 @@ export default function AdminAdmins({ user }) {
                         {a.role === 'super' ? '👑 Գլխավոր' : 'Դասախոս'}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-xs text-gray-500">{new Date(a.createdAt).toLocaleDateString('hy-AM')}</td>
+                    <td className="py-3 px-3 text-xs text-gray-500">{formatDate(a.createdAt)}</td>
                     <td className="py-3 px-3 text-right space-x-1">
                       {changePwdId === a.id ? (
                         <div className="flex items-center gap-1 justify-end">
@@ -122,7 +191,10 @@ export default function AdminAdmins({ user }) {
                       ) : (
                         <>
                           {a.status === 'pending' && (
-                            <button onClick={() => approve(a.id)} className="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Հաստատել</button>
+                            <>
+                              <button onClick={() => approve(a.id)} className="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Հաստատել</button>
+                              <button onClick={() => reject(a.id, a.fullName || a.username)} className="bg-red-500/10 text-red-600 text-xs font-bold px-3 py-1.5 rounded-lg">Մերժել</button>
+                            </>
                           )}
                           <button onClick={() => { setChangePwdId(a.id); setChangePwdValue(''); }} className="text-amber-500 p-2"><i className="fa-solid fa-key"></i></button>
                           <button onClick={() => del(a.id, a.username)} className="text-red-500 p-2"><i className="fa-solid fa-trash-can"></i></button>
@@ -134,6 +206,7 @@ export default function AdminAdmins({ user }) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>

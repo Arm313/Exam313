@@ -33,7 +33,7 @@ export default function LoginPage({ onLogin }) {
           <div className="w-16 h-16 bg-brand-500/10 text-brand-400 border border-brand-500/20 rounded-2xl flex items-center justify-center mx-auto text-2xl">
             <i className="fa-solid fa-graduation-cap"></i>
           </div>
-          <h1 className="text-2xl font-bold">EduExam <span className="text-brand-400">Pro</span></h1>
+          <h1 className="text-2xl font-bold">SmartExam</h1>
           <p className="text-xs text-gray-400">Մուտք գործեք համակարգ</p>
         </div>
 

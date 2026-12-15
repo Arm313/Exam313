@@ -15,6 +15,12 @@ async function ownSubject(id, user, client = db) {
   return res.rows[0];
 }
 
+async function ownCourse(id, user, client = db) {
+  const res = await client.query('SELECT * FROM courses WHERE id = $1 AND "teacherId" = $2', [id, user.adminId]);
+  if (!res.rows[0]) throw new HttpError(404, 'Առարկան չի գտնվել');
+  return res.rows[0];
+}
+
 const formatSubject = (s) => ({ ...s, allowedGroups: parseGroups(s.allowedGroups) });
 
-module.exports = { parseGroups, ownSubject, formatSubject };
+module.exports = { parseGroups, ownSubject, ownCourse, formatSubject };

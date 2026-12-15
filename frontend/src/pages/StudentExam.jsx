@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../api';
+import { formatDateTime } from '../utils/date';
 
 const box = 'bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-3xl';
 const input = 'w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl p-3.5 text-sm focus:outline-none focus:border-brand-500';
@@ -20,8 +21,6 @@ const leaveFullscreen = () => {
   navigator.keyboard?.unlock?.();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 };
-
-const formatDate = (iso) => new Date(iso).toLocaleString('hy-AM', { dateStyle: 'medium', timeStyle: 'short' });
 
 function Modal({ children }) {
   return (
@@ -78,7 +77,7 @@ export default function StudentExam() {
           if (!open || open.finished) { store.remove(storageKey); open = null; }
         }
         if (cancelled) return;
-        setInfo(data); setSettings(st); setSaved(open); setStep('intro');
+        setInfo(data); setSettings({ ...st, ...(data.examSettings || {}) }); setSaved(open); setStep('intro');
       } catch (e) {
         if (!cancelled) { setError(e.message); setStep('error'); }
       }
@@ -200,7 +199,7 @@ export default function StudentExam() {
   );
 
   if (step === 'intro') {
-    const closed = { closed: 'Թեստը փակ է։', ended: 'Թեստի ժամկետը լրացել է։', not_started: info.startTime && `Թեստը կսկսվի ${formatDate(info.startTime)}։` }[info.status];
+    const closed = { closed: 'Թեստը փակ է։', ended: 'Թեստի ժամկետը լրացել է։', not_started: info.startTime && `Թեստը կսկսվի ${formatDateTime(info.startTime)}։` }[info.status];
     return (
       <div className="max-w-md mx-auto p-4 py-10">
         <div className={`${box} p-7 space-y-5 shadow-xl`}>
@@ -212,7 +211,7 @@ export default function StudentExam() {
               <span><i className="fa-solid fa-list-ol mr-1"></i>{info.questionsCount} հարց</span>
               <span><i className="fa-solid fa-bullseye mr-1"></i>Շեմ՝ {info.passMarkPercent}%</span>
             </div>
-            {info.endTime && info.status === 'open' && <p className="text-xs text-amber-500">Հասանելի է մինչև {formatDate(info.endTime)}</p>}
+            {info.endTime && info.status === 'open' && <p className="text-xs text-amber-500">Հասանելի է մինչև {formatDateTime(info.endTime)}</p>}
           </div>
 
           {saved ? (

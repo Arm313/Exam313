@@ -35,6 +35,13 @@ async function init() {
       id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, "passwordHash" TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'teacher', "createdAt" TEXT NOT NULL, "createdBy" TEXT
     );
+    CREATE TABLE IF NOT EXISTS courses (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, "teacherId" TEXT NOT NULL, "createdAt" TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS teacher_exam_settings (
+      "teacherId" TEXT NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY ("teacherId", key)
+    );
     CREATE TABLE IF NOT EXISTS groups (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, "teacherId" TEXT
     );
@@ -42,7 +49,7 @@ async function init() {
       id TEXT PRIMARY KEY, name TEXT NOT NULL, "timerMinutes" INTEGER DEFAULT 15, "passMarkPercent" INTEGER DEFAULT 60,
       "shuffleQuestions" INTEGER DEFAULT 0, "showAnswersAfter" INTEGER DEFAULT 1, "allowRetake" INTEGER DEFAULT 1,
       "maxAttempts" INTEGER DEFAULT 0, "startTime" TEXT, "endTime" TEXT, "questionsCount" INTEGER DEFAULT 0, "isActive" INTEGER DEFAULT 0,
-      "allowedGroups" TEXT DEFAULT '[]', "teacherId" TEXT
+      "allowedGroups" TEXT DEFAULT '[]', "teacherId" TEXT, "createdAt" TEXT
     );
     CREATE TABLE IF NOT EXISTS questions (
       id TEXT PRIMARY KEY, "subjectId" TEXT NOT NULL, type TEXT DEFAULT 'multiple_choice', text TEXT NOT NULL,
@@ -52,7 +59,7 @@ async function init() {
       id TEXT PRIMARY KEY, "studentName" TEXT NOT NULL, "studentGroup" TEXT NOT NULL, "subjectId" TEXT, "subjectName" TEXT NOT NULL,
       score TEXT NOT NULL, percentage INTEGER NOT NULL, passed INTEGER NOT NULL, violations INTEGER DEFAULT 0,
       "submissionReason" TEXT, answers TEXT, "questionIds" TEXT, date TEXT NOT NULL, "needsGrading" INTEGER DEFAULT 0,
-      "isArchived" INTEGER DEFAULT 0, "studentEmail" TEXT
+      "isArchived" INTEGER DEFAULT 0, "studentEmail" TEXT, "isNew" INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS global_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS attempts (
@@ -65,7 +72,10 @@ async function init() {
     ALTER TABLE groups ADD COLUMN IF NOT EXISTS "teacherId" TEXT;
     ALTER TABLE subjects ADD COLUMN IF NOT EXISTS "teacherId" TEXT;
     ALTER TABLE subjects ADD COLUMN IF NOT EXISTS "shareCode" TEXT;
+    ALTER TABLE subjects ADD COLUMN IF NOT EXISTS "courseId" TEXT;
+    ALTER TABLE subjects ADD COLUMN IF NOT EXISTS "createdAt" TEXT;
     ALTER TABLE results ADD COLUMN IF NOT EXISTS "teacherId" TEXT;
+    ALTER TABLE results ADD COLUMN IF NOT EXISTS "isNew" INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE admins ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
     ALTER TABLE admins ADD COLUMN IF NOT EXISTS "fullName" TEXT;
 
@@ -73,6 +83,8 @@ async function init() {
     ALTER TABLE groups DROP CONSTRAINT IF EXISTS groups_name_key;
     CREATE UNIQUE INDEX IF NOT EXISTS groups_teacher_name ON groups ("teacherId", name);
     CREATE UNIQUE INDEX IF NOT EXISTS subjects_share_code ON subjects ("shareCode");
+    CREATE INDEX IF NOT EXISTS results_teacher_date ON results ("teacherId", date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS results_teacher_archive_date ON results ("teacherId", "isArchived", date DESC, id DESC);
   `);
 
   let superRes = await pool.query(`SELECT id FROM admins WHERE role = 'super' ORDER BY "createdAt" LIMIT 1`);
@@ -92,6 +104,27 @@ async function init() {
   for (const table of ['subjects', 'groups']) {
     await pool.query(`UPDATE ${table} SET "teacherId" = $1 WHERE "teacherId" IS NULL OR "teacherId" NOT IN (SELECT id FROM admins)`, [superId]);
   }
+  await pool.query(
+    `INSERT INTO courses (id, name, "teacherId", "createdAt")
+     SELECT DISTINCT 'legacy-course-' || s."teacherId", 'Նախկին թեստեր', s."teacherId", $1
+     FROM subjects s
+     WHERE s."courseId" IS NULL
+     ON CONFLICT (id) DO NOTHING`,
+    [new Date().toISOString()]
+  );
+  await pool.query(
+    `UPDATE subjects SET "courseId" = 'legacy-course-' || "teacherId" WHERE "courseId" IS NULL`
+  );
+  await pool.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'subjects_course_id_fkey') THEN
+        ALTER TABLE subjects ADD CONSTRAINT subjects_course_id_fkey
+          FOREIGN KEY ("courseId") REFERENCES courses(id) ON DELETE RESTRICT;
+      END IF;
+    END $$;
+    CREATE INDEX IF NOT EXISTS subjects_course_id ON subjects ("courseId");
+    CREATE INDEX IF NOT EXISTS courses_teacher_id ON courses ("teacherId");
+  `);
   await pool.query(`UPDATE results r SET "teacherId" = s."teacherId" FROM subjects s WHERE r."subjectId" = s.id AND r."teacherId" IS NULL`);
   await pool.query(`UPDATE results SET "teacherId" = $1 WHERE "teacherId" IS NULL`, [superId]);
 
@@ -100,10 +133,11 @@ async function init() {
     await pool.query('UPDATE subjects SET "shareCode" = $1, "isActive" = 1 WHERE id = $2', [newShareCode(), id]);
   }
 
-  const defaults = { violationLimit: '3', fullscreenRequired: '1', allowCopy: '0', warningMinutes: '5', blockTabSwitch: '1', siteName: 'EduExam Pro', allowExports: '1' };
+  const defaults = { violationLimit: '3', fullscreenRequired: '1', allowCopy: '0', warningMinutes: '5', blockTabSwitch: '1', siteName: 'SmartExam', allowExports: '1' };
   for (const [key, value] of Object.entries(defaults)) {
     await pool.query('INSERT INTO global_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, value]);
   }
+  await pool.query(`UPDATE global_settings SET value = 'SmartExam' WHERE key = 'siteName' AND lower(trim(value)) IN ('eduexam', 'eduexam pro')`);
 }
 
 module.exports = { query: (...args) => pool.query(...args), transaction, init, newShareCode, pool };

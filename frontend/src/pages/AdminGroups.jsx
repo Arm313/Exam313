@@ -3,6 +3,7 @@ import { api } from '../api';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { NOTO_ARMENIAN_BASE64 } from '../utils/fonts';
+import { formatDateTime } from '../utils/date';
 
 export default function AdminGroups() {
   const [groups, setGroups] = useState([]);
@@ -77,11 +78,11 @@ export default function AdminGroups() {
     doc.setFont('NotoSansArmenian');
     
     doc.setFontSize(18);
-    doc.text('EduExam Pro — Արդյունքի Թերթիկ', 14, 16);
+    doc.text('SmartExam — Արդյունքի Թերթիկ', 14, 16);
     doc.setFontSize(10);
     doc.text(`Ուսանող: ${studentDetail.studentName} (${studentDetail.studentGroup})`, 14, 25);
     doc.text(`Առարկա: ${studentDetail.subjectName}`, 14, 30);
-    doc.text(`Ամսաթիվ: ${new Date(studentDetail.date).toLocaleString('hy-AM')}`, 14, 35);
+    doc.text(`Ամսաթիվ: ${formatDateTime(studentDetail.date)}`, 14, 35);
     doc.text(`Միավոր: ${studentDetail.score} (${studentDetail.percentage}%)`, 14, 40);
     if (studentDetail.studentEmail) doc.text(`Email: ${studentDetail.studentEmail}`, 14, 45);
     

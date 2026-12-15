@@ -41,8 +41,8 @@ async function finishAttempt(attemptId, { answers, violations, reason } = {}) {
     const now = new Date().toISOString();
     const inserted = await client.query(
       `INSERT INTO results (id, "studentName", "studentGroup", "subjectId", "subjectName", score, percentage, passed, violations,
-         "submissionReason", answers, "questionIds", date, "needsGrading", "isArchived", "studentEmail", "teacherId")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,$15,$16) RETURNING *`,
+         "submissionReason", answers, "questionIds", date, "needsGrading", "isArchived", "studentEmail", "teacherId", "isNew")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,$15,$16,1) RETURNING *`,
       [id, attempt.studentName, attempt.studentGroup, subject.id, subject.name, `${gained}/${total}`, percentage, passed ? 1 : 0,
         Math.max(attempt.violations, violations || 0), late ? 'Ժամանակն ավարտվեց' : (reason || 'Ուղարկված է'),
         JSON.stringify(details), attempt.questionIds, now, needsGrading ? 1 : 0, attempt.studentEmail, subject.teacherId]

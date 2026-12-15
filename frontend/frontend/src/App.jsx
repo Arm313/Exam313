@@ -38,7 +38,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-lg font-bold">
-                EduExam <span className="text-xs bg-brand-500/20 text-brand-400 px-2 py-0.5 rounded-full">Pro</span>
+                SmartExam
               </h1>
               <p className="text-[11px] text-gray-400">
                 {isAdmin ? 'Ադմին' : `${user.name} (${user.group})`}

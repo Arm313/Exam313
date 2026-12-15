@@ -5,6 +5,7 @@ const db = require('../db');
 const { HttpError, route, clean } = require('../lib/http');
 const { parseGroups } = require('../lib/subjects');
 const { finishAttempt } = require('../lib/grading');
+const { readTeacherExamSettings } = require('../lib/teacherExamSettings');
 
 const router = express.Router();
 
@@ -62,6 +63,7 @@ router.get('/:code', route(async (req, res) => {
   const s = await subjectByCode(req.params.code);
   const total = (await db.query('SELECT COUNT(*)::int AS c FROM questions WHERE "subjectId" = $1 AND "isArchived" = 0', [s.id])).rows[0].c;
   const teacher = (await db.query('SELECT username, "fullName" FROM admins WHERE id = $1', [s.teacherId])).rows[0];
+  const examSettings = await readTeacherExamSettings(s.teacherId);
   res.json({
     subjectName: s.name,
     teacherName: teacher?.fullName || null,
@@ -72,6 +74,7 @@ router.get('/:code', route(async (req, res) => {
     passMarkPercent: s.passMarkPercent,
     questionsCount: questionCount(s, total),
     groups: parseGroups(s.allowedGroups),
+    examSettings,
   });
 }));
 

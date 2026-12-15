@@ -43,14 +43,14 @@ export default function AdminLogin({ onLogin }) {
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1.5 uppercase">
-              Մուտքանուն
+              Մուտքանուն կամ անուն ազգանուն
             </label>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
               autoFocus
-              placeholder="Մուտքանուն"
+              placeholder="Մուտքանուն կամ անուն ազգանուն"
               className="w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl p-3.5 text-sm focus:outline-none focus:border-purple-500"
             />
           </div>

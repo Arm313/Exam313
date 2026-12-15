@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { formatDateTime } from '../utils/date';
 
 export default function ResultsView() {
   const [results, setResults] = useState([]);
@@ -44,7 +45,7 @@ export default function ResultsView() {
           `"${r.score}"`,
           `"${r.percentage}%"`,
           `"${r.passed ? 'Անցել է' : 'Չի անցել'}"`,
-          `"${r.date}"`,
+          `"${formatDateTime(r.date)}"`,
           `"${r.violations}"`,
         ].join(',') + '\n';
     });
@@ -140,7 +141,7 @@ export default function ResultsView() {
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-xs text-gray-400 whitespace-nowrap">
-                    {r.date}
+                    {formatDateTime(r.date)}
                   </td>
                   <td className="py-3.5 px-4">
                     {r.violations > 0 ? (
