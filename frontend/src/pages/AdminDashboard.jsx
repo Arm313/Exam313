@@ -3,6 +3,7 @@ import { api } from "../api";
 import * as XLSX from "xlsx";
 import SharePanel from "../components/SharePanel";
 import { formatDate } from "../utils/date";
+import { useFeedback } from "../components/FeedbackProvider";
 
 const emptyForm = {
   type: "multiple_choice",
@@ -70,6 +71,7 @@ function ExamPreview({ subject, questions, onClose }) {
 }
 
 export default function AdminDashboard({ user }) {
+  const { notify, confirm, prompt: askForValue } = useFeedback();
   const [courses, setCourses] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -146,7 +148,7 @@ export default function AdminDashboard({ user }) {
       setNewTestCourseId((current) => current || courseRows[0]?.id || "");
       setExpandedCourseId((current) => current || courseRows[0]?.id || "");
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setLoading(false);
     }
@@ -231,7 +233,7 @@ export default function AdminDashboard({ user }) {
   };
 
   const bulkArchive = async () => {
-    if (!confirm(`Արխիվացնե՞լ ընտրված ${selectedQIds.length} հարցերը:`)) return;
+    if (!await confirm(`Արխիվացնե՞լ ընտրված ${selectedQIds.length} հարցերը:`, { confirmLabel: 'Արխիվացնել', tone: 'primary' })) return;
     setBulkProcessing(true);
     try {
       await Promise.all(selectedQIds.map((id) => api.archiveQuestion(id)));
@@ -243,14 +245,14 @@ export default function AdminDashboard({ user }) {
       });
       setSelectedQIds([]);
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setBulkProcessing(false);
     }
   };
 
   const bulkRestore = async () => {
-    if (!confirm(`Վերականգնե՞լ ընտրված ${selectedQIds.length} հարցերը:`))
+    if (!await confirm(`Վերականգնե՞լ ընտրված ${selectedQIds.length} հարցերը:`, { confirmLabel: 'Վերականգնել', tone: 'primary' }))
       return;
     setBulkProcessing(true);
     try {
@@ -263,14 +265,14 @@ export default function AdminDashboard({ user }) {
       });
       setSelectedQIds([]);
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setBulkProcessing(false);
     }
   };
 
   const bulkDelete = async () => {
-    if (!confirm(`⚠️ ՋՆՋԵ՞Լ ընտրված ${selectedQIds.length} հարցերը:`)) return;
+    if (!await confirm(`Ջնջե՞լ ընտրված ${selectedQIds.length} հարցերը:`, { confirmLabel: 'Ջնջել' })) return;
     setBulkProcessing(true);
     try {
       await Promise.all(selectedQIds.map((id) => api.deleteQuestion(id)));
@@ -282,7 +284,7 @@ export default function AdminDashboard({ user }) {
       });
       setSelectedQIds([]);
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setBulkProcessing(false);
     }
@@ -300,7 +302,7 @@ export default function AdminDashboard({ user }) {
       setStats((prev) => ({ ...prev, courses: prev.courses + 1 }));
       setShowCourseForm(false);
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setAddingCourse(false);
     }
@@ -320,7 +322,7 @@ export default function AdminDashboard({ user }) {
       setShowQuestionsList(false);
       setShowTestForm(false);
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setAddingTest(false);
     }
@@ -332,9 +334,9 @@ export default function AdminDashboard({ user }) {
       await api.updateSubject(selectedId, subjectForm);
       await loadData();
       setEditingSubject(false);
-      alert("✅ Պահպանվեց");
+      notify("Պահպանվեց", 'success');
     } catch (e) {
-      alert("❌ " + e.message);
+      notify(e.message);
     } finally {
       setSavingSubject(false);
     }
@@ -345,9 +347,9 @@ export default function AdminDashboard({ user }) {
     try {
       await api.updateSubject(selectedId, subjectForm);
       await loadData();
-      alert("✅ Խմբերը պահպանվեցին");
+      notify("Խմբերը պահպանվեցին", 'success');
     } catch (e) {
-      alert("❌ " + e.message);
+      notify(e.message);
     } finally {
       setSavingGroups(false);
     }
@@ -358,7 +360,7 @@ export default function AdminDashboard({ user }) {
       const updated = await api.updateCourse(courseId, { name });
       setCourses((prev) => prev.map((course) => course.id === courseId ? { ...course, ...updated } : course));
     } catch (e) {
-      alert("❌ " + e.message);
+      notify(e.message);
     }
   };
 
@@ -372,9 +374,9 @@ export default function AdminDashboard({ user }) {
       setAllQuestions((prev) => [...prev.filter((q) => q.subjectId !== selectedId), ...qs]);
       setSelectedCopyQuestionIds([]);
       setShowQuestionCopy(false);
-      alert(`✅ Ավելացվեց ${result.added} հարց`);
+      notify(`Ավելացվեց ${result.added} հարց`, 'success');
     } catch (e) {
-      alert("❌ " + e.message);
+      notify(e.message);
     } finally {
       setCopyingQuestions(false);
     }
@@ -392,25 +394,25 @@ export default function AdminDashboard({ user }) {
   };
 
   const deleteSubject = async () => {
-    if (!confirm("Ջնջե՞լ այս առարկան իր բոլոր հարցերով:")) return;
+    if (!await confirm("Ջնջե՞լ այս առարկան իր բոլոր հարցերով:", { confirmLabel: 'Ջնջել առարկան' })) return;
     try {
       await api.deleteSubject(selectedId);
       setSelectedId("");
       setQuestions([]);
       await loadData();
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
   const submitQuestion = async (e) => {
     e.preventDefault();
-    if (!qForm.text.trim()) return alert("Լրացրեք հարցի տեքստը");
+    if (!qForm.text.trim()) return notify("Լրացրեք հարցի տեքստը", 'warning');
     if (
       qForm.type === "multiple_choice" &&
       !qForm.options.every((o) => o.trim())
     )
-      return alert("Լրացրեք բոլոր 4 տարբերակները");
+      return notify("Լրացրեք բոլոր 4 տարբերակները", 'warning');
 
     setSavingQuestion(true);
     try {
@@ -428,7 +430,7 @@ export default function AdminDashboard({ user }) {
         return [...others, ...qs];
       });
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setSavingQuestion(false);
     }
@@ -455,7 +457,7 @@ export default function AdminDashboard({ user }) {
   };
 
   const deleteQuestion = async (id) => {
-    if (!confirm("Ջնջե՞լ այս հարցը:")) return;
+    if (!await confirm("Ջնջե՞լ այս հարցը:", { confirmLabel: 'Ջնջել հարցը' })) return;
     await api.deleteQuestion(id);
     const qs = await api.getQuestions(selectedId);
     setQuestions(qs);
@@ -467,7 +469,7 @@ export default function AdminDashboard({ user }) {
   };
 
   const archiveQuestion = async (id) => {
-    if (!confirm("Արխիվացնե՞լ այս հարցը: Այն չի ցուցադրվի քննության ժամանակ:"))
+    if (!await confirm("Արխիվացնե՞լ այս հարցը: Այն չի ցուցադրվի քննության ժամանակ:", { confirmLabel: 'Արխիվացնել', tone: 'primary' }))
       return;
     try {
       await api.archiveQuestion(id);
@@ -479,7 +481,7 @@ export default function AdminDashboard({ user }) {
       });
       setSelectedQIds((prev) => prev.filter((i) => i !== id));
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
@@ -494,7 +496,7 @@ export default function AdminDashboard({ user }) {
       });
       setSelectedQIds((prev) => prev.filter((i) => i !== id));
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
@@ -531,7 +533,7 @@ export default function AdminDashboard({ user }) {
         });
 
         const res = await api.bulkImportQuestions(selectedId, formatted);
-        alert(`✅ Հաջողությամբ ավելացվեց ${res.added} հարց`);
+        notify(`Հաջողությամբ ավելացվեց ${res.added} հարց`, 'success');
         const qs = await api.getQuestions(selectedId);
         setQuestions(qs);
         setAllQuestions((prev) => {
@@ -539,7 +541,7 @@ export default function AdminDashboard({ user }) {
           return [...others, ...qs];
         });
       } catch (err) {
-        alert("❌ " + err.message);
+        notify(err.message);
       }
     };
     reader.readAsBinaryString(file);
@@ -547,10 +549,10 @@ export default function AdminDashboard({ user }) {
   };
 
   const exportQuestionsToExcel = () => {
-    if (!selectedId) return alert("Ընտրեք առարկա");
+    if (!selectedId) return notify("Ընտրեք առարկա", 'warning');
     const subject = subjects.find((s) => s.id === selectedId);
     if (!displayedQuestions.length)
-      return alert("Արտահանելու հարցեր չկան");
+      return notify("Արտահանելու հարցեր չկան", 'warning');
 
     const data = displayedQuestions.map((q) => ({
       "Տեսակ": q.type === "text" ? "Տեքստ" : "Ընտրովի",
@@ -794,9 +796,14 @@ export default function AdminDashboard({ user }) {
                       <i className="fa-solid fa-plus text-xs"></i>
                     </button>
                     <button
-                      onClick={() => {
-                        const name = prompt("Առարկայի նոր անունը:", course.name);
-                        if (name && name.trim() && name.trim() !== course.name) saveCourseName(course.id, name.trim());
+                      onClick={async () => {
+                        const name = await askForValue("Մուտքագրեք առարկայի նոր անունը:", course.name, {
+                          title: "Փոխել առարկայի անունը",
+                          inputLabel: "Առարկայի անուն",
+                        });
+                        if (name && name.trim() && name.trim() !== course.name) {
+                          await saveCourseName(course.id, name.trim());
+                        }
                       }}
                       className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-200 dark:hover:bg-dark-card hover:text-brand-500"
                       title="Փոխել առարկայի անունը"

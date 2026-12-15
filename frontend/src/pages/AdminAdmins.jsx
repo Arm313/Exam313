@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { formatDate } from '../utils/date';
+import { useFeedback } from '../components/FeedbackProvider';
 
 export default function AdminAdmins({ user }) {
+  const { notify, confirm } = useFeedback();
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newUsername, setNewUsername] = useState('');
@@ -71,29 +73,29 @@ export default function AdminAdmins({ user }) {
   };
 
   const del = async (id, username) => {
-    if (!confirm(`Ջնջե՞լ "${username}"-ին:`)) return;
+    if (!await confirm(`Ջնջե՞լ "${username}"-ին:`, { confirmLabel: 'Ջնջել' })) return;
     try { await api.deleteAdmin(id); load(); }
-    catch (err) { alert(err.message); }
+    catch (err) { notify(err.message); }
   };
 
   const approve = async (id) => {
     try { await api.approveAdmin(id); load(); }
-    catch (err) { alert(err.message); }
+    catch (err) { notify(err.message); }
   };
 
   const reject = async (id, name) => {
-    if (!confirm(`Մերժե՞լ "${name}"-ի գրանցման հայտը:`)) return;
+    if (!await confirm(`Մերժե՞լ "${name}"-ի գրանցման հայտը:`, { confirmLabel: 'Մերժել' })) return;
     try { await api.deleteAdmin(id); load(); }
-    catch (err) { alert(err.message); }
+    catch (err) { notify(err.message); }
   };
 
   const savePassword = async (id) => {
-    if (changePwdValue.length < 8) return alert('Գաղտնաբառը առնվազն 8 նիշ');
+    if (changePwdValue.length < 8) return notify('Գաղտնաբառը առնվազն 8 նիշ', 'warning');
     try {
       await api.updateAdminPassword(id, changePwdValue);
       setChangePwdId(null); setChangePwdValue('');
-      alert('Գաղտնաբառը փոխվեց');
-    } catch (err) { alert(err.message); }
+      notify('Գաղտնաբառը փոխվեց', 'success');
+    } catch (err) { notify(err.message); }
   };
 
   return (
@@ -172,7 +174,14 @@ export default function AdminAdmins({ user }) {
                     <td className="py-3 px-3 font-bold">
                       {a.fullName || a.username}
                       {a.fullName && a.username !== a.fullName && <div className="text-xs font-normal text-gray-500">@{a.username}</div>}
-                      {a.status === 'pending' && <span className="text-[10px] font-bold text-amber-500">Սպասում է հաստատման</span>}
+                      {a.status === 'pending' && (
+                        <div className="mt-1">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                            <i className="fa-regular fa-clock"></i>
+                            Սպասում է հաստատման
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-3">
                       <span className={`px-2 py-1 rounded-full text-xs font-bold ${a.role === 'super' ? 'bg-purple-500/20 text-purple-500' : 'bg-blue-500/20 text-blue-500'}`}>

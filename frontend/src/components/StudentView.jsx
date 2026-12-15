@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { api } from '../api';
+import { useFeedback } from './FeedbackProvider';
 
 export default function StudentView({ user }) {
+  const { notify, confirm } = useFeedback();
   const [step, setStep] = useState('entry');
   const [subjects, setSubjects] = useState([]);
   const [subjectId, setSubjectId] = useState('');
@@ -55,10 +57,10 @@ export default function StudentView({ user }) {
 
   const startExam = async (e) => {
     e.preventDefault();
-    if (!subjectId) return alert('Ընտրեք առարկա');
+    if (!subjectId) return notify('Ընտրեք առարկա', 'warning');
     const subject = subjects.find(s => s.id === subjectId);
     const questions = await api.getQuestions(subjectId);
-    if (!questions.length) return alert('Այս առարկայի համար հարցեր չկան:');
+    if (!questions.length) return notify('Այս առարկայի համար հարցեր չկան:', 'warning');
 
     try { await document.documentElement.requestFullscreen(); } catch {}
 
@@ -112,9 +114,9 @@ export default function StudentView({ user }) {
     setStep('summary');
   };
 
-  const confirmSubmit = () => {
+  const confirmSubmit = async () => {
     const answered = Object.keys(session.answers).length;
-    if (!confirm(`Պատասխանել եք ${answered}/${session.questions.length} հարցի: Ավարտե՞լ:`)) return;
+    if (!await confirm(`Պատասխանել եք ${answered}/${session.questions.length} հարցի: Ավարտե՞լ:`, { confirmLabel: 'Ավարտել', tone: 'primary' })) return;
     finishExam('Ուղարկված է ուսանողի կողմից');
   };
 

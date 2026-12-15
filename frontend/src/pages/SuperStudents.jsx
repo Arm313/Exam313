@@ -122,7 +122,27 @@ export default function SuperStudents() {
                 {results.length ? 'Այս ֆիլտրերով արդյունք չի գտնվել։' : 'Արդյունքներ դեռ չկան։'}
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                <div className="space-y-3 p-3 md:hidden">
+                  {filteredResults.map((result) => (
+                    <article key={result.id} className="rounded-xl border border-gray-200 dark:border-dark-border bg-gray-50 dark:bg-dark-bg/50 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="font-bold break-words">{result.studentName}</h3>
+                          <p className="mt-1 text-xs text-gray-500 break-words">{result.subjectName}</p>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-brand-500/10 px-2.5 py-1 text-xs font-bold text-brand-600 dark:text-brand-400">
+                          {result.score}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 dark:border-dark-border pt-3 text-xs">
+                        <span className="min-w-0 break-words text-gray-600 dark:text-gray-300">{result.teacherName}</span>
+                        <span className="text-gray-500">{formatDateTime(result.date)}</span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs text-gray-500 bg-gray-50 dark:bg-dark-bg/50">
                     <tr>
@@ -145,7 +165,8 @@ export default function SuperStudents() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
         </>

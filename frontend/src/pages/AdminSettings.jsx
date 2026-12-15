@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useFeedback } from '../components/FeedbackProvider';
 
 function Toggle({ label, value, onChange, desc }) {
   const isOn = String(value) === '1';
@@ -30,6 +31,7 @@ function Field({ label, desc, children }) {
 const inputClass = 'w-full bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl p-3 text-sm focus:outline-none focus:border-brand-500';
 
 function PasswordForm() {
+  const { notify } = useFeedback();
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const submit = async (e) => {
@@ -37,8 +39,8 @@ function PasswordForm() {
     try {
       await api.changePassword(current, password);
       setCurrent(''); setPassword('');
-      alert('✅ Գաղտնաբառը փոխվեց');
-    } catch (err) { alert('❌ ' + err.message); }
+      notify('Գաղտնաբառը փոխվեց', 'success');
+    } catch (err) { notify(err.message); }
   };
   return (
     <form onSubmit={submit} className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5 space-y-3">
@@ -51,6 +53,7 @@ function PasswordForm() {
 }
 
 function ProfileForm({ user, onProfileChange }) {
+  const { notify } = useFeedback();
   const [fullName, setFullName] = useState(user?.name || '');
   const [saving, setSaving] = useState(false);
 
@@ -61,9 +64,9 @@ function ProfileForm({ user, onProfileChange }) {
       const updated = await api.updateProfile(fullName.trim());
       onProfileChange?.(updated);
       setFullName(updated.name);
-      alert('✅ Անունը պահպանվեց');
+      notify('Անունը պահպանվեց', 'success');
     } catch (err) {
-      alert('❌ ' + err.message);
+      notify(err.message);
     } finally {
       setSaving(false);
     }
@@ -83,6 +86,7 @@ function ProfileForm({ user, onProfileChange }) {
 }
 
 export default function AdminSettings({ user, onSiteNameChange, onProfileChange }) {
+  const { notify } = useFeedback();
   const isSuper = user?.role === 'super';
   const [settings, setSettings] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -104,8 +108,8 @@ export default function AdminSettings({ user, onSiteNameChange, onProfileChange 
       const updated = await api.saveSettings(settings);
       setSettings(updated);
       onSiteNameChange?.(updated.siteName || 'SmartExam');
-      alert('✅ Կարգավորումները պահպանվեցին');
-    } catch (e) { alert('❌ ' + e.message); } finally { setSavingGlobal(false); }
+      notify('Կարգավորումները պահպանվեցին', 'success');
+    } catch (e) { notify(e.message); } finally { setSavingGlobal(false); }
   };
 
   const saveSecurity = async () => {
@@ -113,8 +117,8 @@ export default function AdminSettings({ user, onSiteNameChange, onProfileChange 
     try {
       const updated = await api.saveTeacherExamSettings(settings);
       setSettings(updated);
-      alert('✅ Անվտանգության կարգավորումները պահպանվեցին');
-    } catch (e) { alert('❌ ' + e.message); } finally { setSavingSecurity(false); }
+      notify('Անվտանգության կարգավորումները պահպանվեցին', 'success');
+    } catch (e) { notify(e.message); } finally { setSavingSecurity(false); }
   };
 
   if (!settings && loadError) {

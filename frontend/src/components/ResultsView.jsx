@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { formatDateTime } from '../utils/date';
+import { useFeedback } from './FeedbackProvider';
 
 export default function ResultsView() {
+  const { notify, confirm } = useFeedback();
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -11,7 +13,7 @@ export default function ResultsView() {
     try {
       setResults(await api.getResults());
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     } finally {
       setLoading(false);
     }
@@ -22,17 +24,17 @@ export default function ResultsView() {
   }, []);
 
   const clearAll = async () => {
-    if (!confirm('Մաքրե՞լ բոլոր արդյունքները:')) return;
+    if (!await confirm('Մաքրե՞լ բոլոր արդյունքները:', { confirmLabel: 'Մաքրել արդյունքները' })) return;
     try {
       await api.clearResults();
       load();
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
   const exportCSV = () => {
-    if (!results.length) return alert('Արդյունքներ չկան');
+    if (!results.length) return notify('Արդյունքներ չկան', 'warning');
     let csv =
       '\uFEFF' +
       'Ուսանող,Խումբ,Առարկա,Միավոր,Տոկոս,Կարգավիճակ,Ամսաթիվ,Խախտումներ\n';

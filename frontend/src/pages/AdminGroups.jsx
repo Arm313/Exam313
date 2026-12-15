@@ -4,8 +4,10 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { NOTO_ARMENIAN_BASE64 } from '../utils/fonts';
 import { formatDateTime } from '../utils/date';
+import { useFeedback } from '../components/FeedbackProvider';
 
 export default function AdminGroups() {
+  const { notify, confirm } = useFeedback();
   const [groups, setGroups] = useState([]);
   const [students, setStudents] = useState([]);
   const [newGroupName, setNewGroupName] = useState('');
@@ -31,7 +33,7 @@ export default function AdminGroups() {
         studentStats[r.studentName].allSubjects.push(r);
       });
       setStudents(Object.values(studentStats));
-    } catch (e) { alert(e.message); }
+    } catch (e) { notify(e.message); }
     finally { setLoading(false); }
   };
 
@@ -44,7 +46,7 @@ export default function AdminGroups() {
       await api.addGroup(newGroupName);
       setNewGroupName('');
       loadData();
-    } catch (e) { alert(e.message); }
+    } catch (e) { notify(e.message); }
     finally { setIsSaving(false); }
   };
 
@@ -57,18 +59,18 @@ export default function AdminGroups() {
       setEditGroupName('');
       if (selectedGroup === groups.find(g => g.id === id)?.name) setSelectedGroup(editGroupName.trim());
       loadData();
-    } catch (e) { alert(e.message); }
+    } catch (e) { notify(e.message); }
     finally { setIsSaving(false); }
   };
 
   const deleteGroup = async (e, id) => {
     e.stopPropagation();
-    if (!confirm('Ջնջե՞լ այս խումբը:')) return;
+    if (!await confirm('Ջնջե՞լ այս խումբը:', { confirmLabel: 'Ջնջել' })) return;
     try {
       await api.deleteGroup(id);
       if (selectedGroup === groups.find(g => g.id === id)?.name) setSelectedGroup(null);
       loadData();
-    } catch (e) { alert(e.message); }
+    } catch (e) { notify(e.message); }
   };
 
   const downloadStudentPDF = (studentDetail) => {

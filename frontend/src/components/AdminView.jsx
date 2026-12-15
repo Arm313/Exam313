@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useFeedback } from './FeedbackProvider';
 
 const emptyForm = { text: '', options: ['', '', '', ''], correct: 0, points: 1 };
 const optLetters = ['A', 'B', 'C', 'D'];
 
 export default function AdminView() {
+  const { notify, confirm } = useFeedback();
   const [subjects, setSubjects] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [questions, setQuestions] = useState([]);
@@ -84,7 +86,7 @@ export default function AdminView() {
       setSelectedId(sub.id);
       loadStats();
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
@@ -93,14 +95,14 @@ export default function AdminView() {
       await api.updateSubject(selectedId, subjectForm);
       await loadSubjects();
       setEditingSubject(false);
-      alert('Պահպանվեց');
+      notify('Պահպանվեց', 'success');
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
   const deleteSubject = async () => {
-    if (!confirm('Ջնջե՞լ այս առարկան իր բոլոր հարցերով:')) return;
+    if (!await confirm('Ջնջե՞լ այս առարկան իր բոլոր հարցերով:', { confirmLabel: 'Ջնջել առարկան' })) return;
     try {
       await api.deleteSubject(selectedId);
       setSelectedId('');
@@ -108,7 +110,7 @@ export default function AdminView() {
       await loadSubjects();
       loadStats();
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
@@ -116,13 +118,13 @@ export default function AdminView() {
   const submitQuestion = async (e) => {
     e.preventDefault();
     if (!qForm.options.every((o) => o.trim())) {
-      return alert('Լրացրեք բոլոր տարբերակները');
+      return notify('Լրացրեք բոլոր տարբերակները', 'warning');
     }
     if (!qForm.text.trim()) {
-      return alert('Լրացրեք հարցի տեքստը');
+      return notify('Լրացրեք հարցի տեքստը', 'warning');
     }
     if (!selectedId) {
-      return alert('Ընտրեք առարկա');
+      return notify('Ընտրեք առարկա', 'warning');
     }
 
     try {
@@ -147,7 +149,7 @@ export default function AdminView() {
       loadQuestions(selectedId);
       loadStats();
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 
@@ -168,13 +170,13 @@ export default function AdminView() {
   };
 
   const deleteQuestion = async (id) => {
-    if (!confirm('Ջնջե՞լ այս հարցը:')) return;
+    if (!await confirm('Ջնջե՞լ այս հարցը:', { confirmLabel: 'Ջնջել հարցը' })) return;
     try {
       await api.deleteQuestion(id);
       loadQuestions(selectedId);
       loadStats();
     } catch (e) {
-      alert(e.message);
+      notify(e.message);
     }
   };
 

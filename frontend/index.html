@@ -44,6 +44,14 @@
     transition: background-color 0.3s, color 0.3s;
   }
 
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
   /* Սահուն Scrollbar */
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track { background: transparent; }

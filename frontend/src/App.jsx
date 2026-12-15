@@ -6,6 +6,7 @@ import { api } from './api';
 
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
+import { FeedbackProvider } from './components/FeedbackProvider.jsx';
 
 const Landing = lazy(() => import('./pages/Landing.jsx'));
 const StudentExam = lazy(() => import('./pages/StudentExam.jsx'));
@@ -72,26 +73,28 @@ export default function App() {
   const staff = (page) => (user ? page : <Navigate to="/admin/login" replace />);
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header user={inExam ? null : user} onLogout={handleLogout} theme={currentTheme} onToggleTheme={() => setCurrentTheme(theme.toggle())} siteName={siteName} inExam={inExam} resultsRevision={resultsRevision} />
-      <main className="flex-grow">
-        <Suspense fallback={<Spinner />}>
-          <Routes>
-            <Route path="/" element={<Landing user={user} />} />
-            <Route path="/exam/:code" element={<StudentExam />} />
-            <Route path="/admin/login" element={user ? <Navigate to="/admin/dashboard" replace /> : <AdminLogin onLogin={handleLogin} />} />
-            <Route path="/admin/register" element={<AdminRegister />} />
-            <Route path="/admin/dashboard" element={staff(user?.role === 'super' ? <SuperOverview /> : <AdminDashboard user={user} />)} />
-            <Route path="/admin/students" element={staff(user?.role === 'super' ? <SuperStudents /> : <Navigate to="/admin/dashboard" replace />)} />
-            <Route path="/admin/results" element={staff(user?.role === 'super' ? <Navigate to="/admin/students" replace /> : <AdminResults onResultsViewed={() => setResultsRevision((revision) => revision + 1)} />)} />
-            <Route path="/admin/settings" element={staff(<AdminSettings user={user} onSiteNameChange={setSiteName} onProfileChange={handleProfileChange} />)} />
-            <Route path="/admin/admins" element={staff(<AdminAdmins user={user} />)} />
-            <Route path="/admin/groups" element={staff(<AdminGroups />)} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </main>
-      {!inExam && <Footer />}
-    </div>
+    <FeedbackProvider>
+      <div className="min-h-screen flex flex-col">
+        <Header user={inExam ? null : user} onLogout={handleLogout} theme={currentTheme} onToggleTheme={() => setCurrentTheme(theme.toggle())} siteName={siteName} inExam={inExam} resultsRevision={resultsRevision} />
+        <main className="flex-grow">
+          <Suspense fallback={<Spinner />}>
+            <Routes>
+              <Route path="/" element={<Landing user={user} />} />
+              <Route path="/exam/:code" element={<StudentExam />} />
+              <Route path="/admin/login" element={user ? <Navigate to="/admin/dashboard" replace /> : <AdminLogin onLogin={handleLogin} />} />
+              <Route path="/admin/register" element={<AdminRegister />} />
+              <Route path="/admin/dashboard" element={staff(user?.role === 'super' ? <SuperOverview /> : <AdminDashboard user={user} />)} />
+              <Route path="/admin/students" element={staff(user?.role === 'super' ? <SuperStudents /> : <Navigate to="/admin/dashboard" replace />)} />
+              <Route path="/admin/results" element={staff(user?.role === 'super' ? <Navigate to="/admin/students" replace /> : <AdminResults onResultsViewed={() => setResultsRevision((revision) => revision + 1)} />)} />
+              <Route path="/admin/settings" element={staff(<AdminSettings user={user} onSiteNameChange={setSiteName} onProfileChange={handleProfileChange} />)} />
+              <Route path="/admin/admins" element={staff(<AdminAdmins user={user} />)} />
+              <Route path="/admin/groups" element={staff(<AdminGroups />)} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </main>
+        {!inExam && <Footer />}
+      </div>
+    </FeedbackProvider>
   );
 }

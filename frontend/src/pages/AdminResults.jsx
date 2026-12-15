@@ -6,6 +6,7 @@ import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { NOTO_ARMENIAN_BASE64 } from '../utils/fonts';
 import { formatDate, formatDateTime, formatTime } from '../utils/date';
+import { useFeedback } from '../components/FeedbackProvider';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const getPageSizeKey = () => `eduexam.results.pageSize.${auth.getUser()?.username || 'teacher'}`;
@@ -70,6 +71,7 @@ function DateFilterInput({ label, value, onChange }) {
 }
 
 export default function AdminResults({ onResultsViewed }) {
+  const { notify, confirm } = useFeedback();
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState(null);
@@ -143,12 +145,12 @@ export default function AdminResults({ onResultsViewed }) {
           }
           if (requestId === loadRequestId.current) onResultsViewed?.();
         } catch (e) {
-          if (requestId === loadRequestId.current) alert(e.message);
+          if (requestId === loadRequestId.current) notify(e.message);
         }
       }
     }
     catch (e) {
-      if (requestId === loadRequestId.current) alert(e.message);
+      if (requestId === loadRequestId.current) notify(e.message);
     }
     finally {
       if (requestId === loadRequestId.current) setLoading(false);
@@ -161,7 +163,7 @@ export default function AdminResults({ onResultsViewed }) {
   }, [page, pageSize, filterSubject, filterGroup, filterStatus, filterArchive, filterStartDate, filterEndDate, searchQuery]);
 
   useEffect(() => {
-    api.getSubjects().then(setSubjects).catch((error) => alert(error.message));
+    api.getSubjects().then(setSubjects).catch((error) => notify(error.message));
   }, []);
 
   useEffect(() => {
@@ -175,13 +177,13 @@ export default function AdminResults({ onResultsViewed }) {
 
   const handleArchive = async (id, currentStatus) => {
     try { await api.archiveResult(id, !currentStatus); setSelectedIds([]); load(); }
-    catch (e) { alert(e.message); }
+    catch (e) { notify(e.message); }
   };
 
   const handleDelete = async (id, studentName) => {
-    if (!confirm(`Ջնջե՞լ ${studentName}-ի այս արդյունքը:`)) return;
+    if (!await confirm(`Ջնջե՞լ ${studentName}-ի այս արդյունքը:`, { confirmLabel: 'Ջնջել' })) return;
     try { await api.deleteResult(id); setSelectedIds([]); load(); }
-    catch (e) { alert(e.message); }
+    catch (e) { notify(e.message); }
   };
 
   const toggleSelectAll = () => {
@@ -197,12 +199,12 @@ export default function AdminResults({ onResultsViewed }) {
   };
 
   const bulkDelete = async () => {
-    if (!confirm(`Ջնջե՞լ ընտրված ${selectedIds.length} արդյունքները:`)) return;
+    if (!await confirm(`Ջնջե՞լ ընտրված ${selectedIds.length} արդյունքները:`, { confirmLabel: 'Ջնջել' })) return;
     setLoading(true);
     try {
       await Promise.all(selectedIds.map(id => api.deleteResult(id)));
       setSelectedIds([]); load();
-    } catch (e) { alert(e.message); setLoading(false); }
+    } catch (e) { notify(e.message); setLoading(false); }
   };
 
   const bulkArchive = async () => {
@@ -213,7 +215,7 @@ export default function AdminResults({ onResultsViewed }) {
         return api.archiveResult(id, !res.isArchived);
       }));
       setSelectedIds([]); load();
-    } catch (e) { alert(e.message); setLoading(false); }
+    } catch (e) { notify(e.message); setLoading(false); }
   };
 
   // ✅ Excel ներբեռնում (յուրաքանչյուր տողի համար)
@@ -224,9 +226,9 @@ export default function AdminResults({ onResultsViewed }) {
         ? results.filter(r => selectedIds.includes(r.id))
         : await api.getResultsExport(getResultFilters());
     } catch (e) {
-      return alert(e.message);
+      return notify(e.message);
     }
-    if (!dataToExport.length) return alert('Արդյունքներ չկան');
+    if (!dataToExport.length) return notify('Արդյունքներ չկան', 'warning');
     
     const data = dataToExport.map((r, i) => ({
       '№': i + 1, 'Ուսանող': r.studentName, 'Խումբ': r.studentGroup, 'Առարկա': r.subjectName,
@@ -250,9 +252,9 @@ export default function AdminResults({ onResultsViewed }) {
         ? results.filter(r => selectedIds.includes(r.id))
         : await api.getResultsExport(getResultFilters());
     } catch (e) {
-      return alert(e.message);
+      return notify(e.message);
     }
-    if (!dataToExport.length) return alert('Արդյունքներ չկան');
+    if (!dataToExport.length) return notify('Արդյունքներ չկան', 'warning');
 
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     doc.addFileToVFS('NotoSansArmenian.ttf', NOTO_ARMENIAN_BASE64);
@@ -285,7 +287,7 @@ export default function AdminResults({ onResultsViewed }) {
       const stillNeedsGrading = updatedAnswers.some(a => a.type === 'text' && (a.earnedPoints === undefined || a.earnedPoints === null));
       setDetail({ ...detail, answers: updatedAnswers, needsGrading: stillNeedsGrading });
       load(); 
-    } catch (e) { alert(e.message); }
+    } catch (e) { notify(e.message); }
     finally { setGrading(false); }
   };
 
@@ -446,7 +448,69 @@ export default function AdminResults({ onResultsViewed }) {
             </div>
           )}
 
-          <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5 overflow-x-auto">
+          <div className="space-y-3 md:hidden">
+            {filteredResults.length === 0 ? (
+              <div className="rounded-2xl border border-gray-200 dark:border-dark-border bg-white dark:bg-dark-card p-8 text-center text-sm text-gray-400">
+                Այս ֆիլտրերով արդյունքներ չեն գտնվել։
+              </div>
+            ) : filteredResults.map((r) => (
+              <article key={r.id} className={`rounded-2xl border border-gray-200 dark:border-dark-border bg-white dark:bg-dark-card p-4 ${selectedIds.includes(r.id) ? 'ring-2 ring-brand-500/30' : ''}`}>
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(r.id)}
+                    onChange={() => toggleSelect(r.id)}
+                    aria-label={`Ընտրել ${r.studentName}-ի արդյունքը`}
+                    className="mt-1 accent-brand-500 w-5 h-5 shrink-0 cursor-pointer"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-bold text-gray-900 dark:text-white break-words">{r.studentName}</h3>
+                      {r.isNew && <span className="bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 px-2 py-0.5 rounded-full text-[10px] font-bold">Նոր</span>}
+                    </div>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 break-words">{r.subjectName}</p>
+                  </div>
+                  {r.needsGrading ? (
+                    <span className="shrink-0 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-1 rounded-lg text-[10px] font-bold">Ստուգում</span>
+                  ) : (
+                    <span className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold ${r.passed ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-500'}`}>
+                      {r.passed ? 'Անցել' : 'Չի անցել'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase font-bold text-gray-400">Խումբ</p>
+                    <p className="mt-0.5 break-words text-gray-700 dark:text-gray-300">{r.studentGroup || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase font-bold text-gray-400">Միավոր</p>
+                    <p className="mt-0.5 font-bold text-gray-800 dark:text-gray-200">{r.score} ({r.percentage}%)</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase font-bold text-gray-400">Ամսաթիվ / ժամ</p>
+                    <p className="mt-0.5 text-gray-700 dark:text-gray-300">{formatDate(r.date)} · {formatTime(r.date)}</p>
+                  </div>
+                  {r.studentEmail && (
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase font-bold text-gray-400">Email</p>
+                      <p className="mt-0.5 break-all text-gray-700 dark:text-gray-300">{r.studentEmail}</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex justify-end gap-1 border-t border-gray-100 dark:border-dark-border pt-3">
+                  <button onClick={() => setDetail(r)} aria-label="Դիտել արդյունքը" title="Դիտել" className="min-h-10 min-w-10 rounded-xl text-blue-500 hover:bg-blue-500/10"><i className="fa-solid fa-eye"></i></button>
+                  <button onClick={() => downloadStudentPDF(r)} aria-label="Ներբեռնել PDF" title="Ներբեռնել PDF" className="min-h-10 min-w-10 rounded-xl text-red-500 hover:bg-red-500/10"><i className="fa-solid fa-file-pdf"></i></button>
+                  <button onClick={() => handleArchive(r.id, r.isArchived)} aria-label={r.isArchived ? 'Վերականգնել արդյունքը' : 'Արխիվացնել արդյունքը'} title={r.isArchived ? 'Վերականգնել' : 'Արխիվացնել'} className={`min-h-10 min-w-10 rounded-xl hover:bg-gray-100 dark:hover:bg-dark-bg ${r.isArchived ? 'text-emerald-500' : 'text-amber-500'}`}><i className={`fa-solid ${r.isArchived ? 'fa-box-open' : 'fa-box-archive'}`}></i></button>
+                  <button onClick={() => handleDelete(r.id, r.studentName)} aria-label="Ջնջել արդյունքը" title="Ջնջել" className="min-h-10 min-w-10 rounded-xl text-red-500 hover:bg-red-500/10"><i className="fa-solid fa-trash-can"></i></button>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="hidden md:block bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border rounded-2xl p-5 overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-dark-border text-xs uppercase text-gray-500">

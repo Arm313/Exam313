@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api';
 import { formatDateTime } from '../utils/date';
+import { useFeedback } from './FeedbackProvider';
 
 export default function SharePanel({ subject, questionCount, onChange, onPreview }) {
+  const { notify, confirm } = useFeedback();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const linkInputRef = useRef(null);
   const link = `${window.location.origin}/exam/${subject.shareCode}`;
   const open = subject.isActive === 1;
   const ended = subject.endTime && Date.parse(subject.endTime) < Date.now();
@@ -24,14 +27,16 @@ export default function SharePanel({ subject, questionCount, onChange, onPreview
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('Պատճենեք հղումը', link);
+      linkInputRef.current?.focus();
+      linkInputRef.current?.select();
+      notify('Չհաջողվեց պատճենել հղումը։ Այն նշված է, կարող եք պատճենել ձեռքով։', 'warning');
     }
   };
 
   const run = async (action) => {
     setBusy(true);
     try { onChange(await action()); }
-    catch (e) { alert(e.message); }
+    catch (e) { notify(e.message); }
     finally { setBusy(false); }
   };
 
@@ -59,7 +64,7 @@ export default function SharePanel({ subject, questionCount, onChange, onPreview
         </button>
       </div>
       <div className="flex flex-col sm:flex-row gap-2">
-        <input readOnly value={link} onFocus={(e) => e.target.select()} className="flex-1 min-w-0 bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-4 py-2.5 text-sm" />
+        <input ref={linkInputRef} readOnly value={link} onFocus={(e) => e.target.select()} className="flex-1 min-w-0 bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl px-4 py-2.5 text-sm" />
         <button onClick={copy} className="bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl">
           <i className={`fa-solid ${copied ? 'fa-check' : 'fa-copy'} mr-1.5`}></i>{copied ? 'Պատճենվեց' : 'Պատճենել'}
         </button>
@@ -71,7 +76,11 @@ export default function SharePanel({ subject, questionCount, onChange, onPreview
           : 'Խումբ ընտրված չէ, ուստի հղումն ունեցող ցանկացած ուսանող կարող է հանձնել։'}
       </p>
       <div className="flex flex-wrap gap-2 text-xs font-semibold">
-        <button disabled={busy} onClick={() => confirm('Ստեղծե՞լ նոր հղում։ Հինը այլևս չի աշխատի։') && run(() => api.newSubjectLink(subject.id))}
+        <button disabled={busy} onClick={async () => {
+          if (await confirm('Ստեղծե՞լ նոր հղում։ Հինը այլևս չի աշխատի։', { title: 'Փոխել թեստի հղումը', confirmLabel: 'Ստեղծել նոր հղում' })) {
+            await run(() => api.newSubjectLink(subject.id));
+          }
+        }}
           className="px-3 py-2 rounded-lg border border-gray-200 dark:border-dark-border disabled:opacity-50">
           Նոր հղում
         </button>
